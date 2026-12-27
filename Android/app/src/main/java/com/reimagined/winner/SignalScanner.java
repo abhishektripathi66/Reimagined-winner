@@ -22,9 +22,19 @@ import java.util.concurrent.TimeUnit;
 public final class SignalScanner {
     private static final ZoneId IST=ZoneId.of("Asia/Kolkata");
     private final NativeApi api;
+    private final android.content.Context context;
     private final ExecutorService componentPool=Executors.newFixedThreadPool(4);
     private final Map<String,CachedComponent> componentCache=new HashMap<>();
-    public SignalScanner(NativeApi api){this.api=api;}
+    private final Map<Integer,HistoryCache> historyCache=new HashMap<>();
+    private static final class HistoryCache {long at;List<NativeApi.Bar> bars;}
+    private List<NativeApi.Bar> sessionHistory(int index)throws Exception{
+        HistoryCache c=historyCache.get(index);if(c!=null&&System.currentTimeMillis()-c.at<1800000)return c.bars;
+        LocalDate today=LocalDate.now(IST);List<NativeApi.Bar> bars;
+        try{bars=api.historicalFiveMinutes(NativeApi.INDEX_KEYS[index],today.minusDays(14),today.minusDays(1));}
+        catch(Exception e){c=new HistoryCache();c.at=System.currentTimeMillis()-1500000;c.bars=new ArrayList<>();historyCache.put(index,c);throw e;}
+        c=new HistoryCache();c.at=System.currentTimeMillis();c.bars=bars;historyCache.put(index,c);return bars;
+    }
+    public SignalScanner(NativeApi api,android.content.Context context){this.api=api;this.context=context.getApplicationContext();}
 
     public Result scan(int index) throws Exception {
         Result result=new Result();result.index=index;result.symbol=NativeApi.SYMBOLS[index];
@@ -37,21 +47,50 @@ public final class SignalScanner {
         NativeApi.Bar last=closed.get(closed.size()-1),prior=closed.get(closed.size()-2);
         Signal a=signal(closed,closed.size()-2),b=signal(closed,closed.size()-1);
         result.closedAt=last.time;result.spot=last.close;result.pattern=a.label+" → "+b.label+" · "+b.turtleSoupLabel;result.bias=b.bias;
-        if(a.direction==0||b.direction==0||a.direction!=b.direction){result.message="Waiting for two consecutive aligned, closed candles.";result.pending=true;return result;}
+        result.chartBars=new ArrayList<>(closed.subList(Math.max(0,closed.size()-30),closed.size()));
+        Chain chain=null;try{chain=loadChain(index);}catch(Exception e){result.insightError="Option chain unavailable: "+e.getMessage();}
+        result.insights=MarketInsights.chain(chain==null?null:chain.rows,last.close,chain==null?"":chain.expiry);
+        if(chain!=null)MarketInsights.rolling(context,index,result.insights,chain.rows);
+        MarketInsights.profile(result.insights,closed,last.close);
+        List<NativeApi.Bar> history=new ArrayList<>();
+        try{history=sessionHistory(index);MarketInsights.memory(result.insights,history,closed,last.close);}catch(Exception ignored){}
+        if(chain!=null){
+            double days=Math.max(.02,java.time.Duration.between(java.time.Instant.now(),LocalDate.parse(chain.expiry).atTime(15,30).atZone(IST).toInstant()).toSeconds()/86400.0);
+            int lot=chain.lot;
+            result.research=ResearchEngine.chain(chain.rows,last.close,days,lot,null);
+            String imported=context.getSharedPreferences("research_feed",0).getString("json","{}");
+            ResearchEngine.enrich(result.research,api,index,chain.expiry,chain.rows,closed,imported);
+            ResearchEngine.priorSession(result.research,history,closed);
+            result.research.memory=ResearchEngine.assessMemory(result.research,last,result.insights.historicalLevels,context,index);
+        }
+        if(a.direction==0||b.direction==0||a.direction!=b.direction){
+            String previous=directionText(a.direction),latest=directionText(b.direction);
+            if(a.direction==0&&b.direction==0)result.message="No directional setup on the last two closed 1-minute candles (both neutral).";
+            else if(a.direction==0)result.message="New "+latest+" pattern; only 1 of 2 confirming closed candles so far.";
+            else if(b.direction==0)result.message="Latest closed candle is neutral after a "+previous+" pattern; confirmation reset.";
+            else result.message="Last two closed candles disagree ("+previous+" then "+latest+"); waiting for two aligned closes.";
+            result.pending=true;
+            int watchDir=b.direction!=0?b.direction:(Math.abs(b.bias)>=.22?(b.bias>0?1:-1):0);
+            if(watchDir!=0){Major watchMajor=major(index);result.majorScore=watchMajor.score;result.majorCoverage=watchMajor.coverage;result.majorAsOf=watchMajor.asOf;result.majorSummary=watchMajor.summary;double comp=watchMajor.coverage>=.50?Math.max(0,Math.min(1,(1+watchDir*watchMajor.score)/2)):0.5,ts=b.turtleSoupDirection==watchDir?1:b.turtleSoupDirection==0?.5:0;int watchStrength=(int)Math.round(100*(.60*Math.abs(b.bias)+.30*comp+.10*ts));Candidate watch=buildCandidate(index,watchDir,last.close,watchStrength,watchMajor,last.time,b.turtleSoupLabel,b.label,chain,result.research);if(watch!=null){watch.confirmed=false;watch.watchReason="Waiting for two aligned completed candles."+(watch.contractQualified?"":" "+watch.watchReason);result.watchCandidate=watch;}}
+            return result;
+        }
         Major major=major(index);
         result.majorScore=major.score;result.majorCoverage=major.coverage;result.majorAsOf=major.asOf;result.majorSummary=major.summary;
-        if(b.direction*major.score < -0.18 && major.coverage>=0.60){result.message="Major constituent pattern opposes the index signal; candidate filtered.";result.filtered=true;return result;}
         int dir=b.direction;
         double alignment=Math.max(0,Math.min(1,Math.abs(b.bias)));
         double component=major.coverage>=0.50?Math.max(0,Math.min(1,(1+dir*major.score)/2)):0.5,tsSupport=b.turtleSoupDirection==dir?1:b.turtleSoupDirection==0?.5:0;
         result.strength=(int)Math.round(100*(0.60*alignment+0.30*component+0.10*tsSupport));
-        if(result.strength<62){result.message="Confirmed direction, but signal strength is below the 62/100 threshold.";result.filtered=true;return result;}
-        result.candidate=buildCandidate(index,dir,last.close,result.strength,major,last.time,b.turtleSoupLabel);
-        result.message=result.candidate==null?"The index signal is confirmed, but no liquid option passed the spread, OI and quote checks.":"Confirmed on two closed one-minute candles.";
+        Candidate option=buildCandidate(index,dir,last.close,result.strength,major,last.time,b.turtleSoupLabel,b.label,chain,result.research);
+        if(b.direction*major.score < -0.18 && major.coverage>=0.60){result.message="Major constituent pattern opposes the index signal; watch only, not confirmed.";result.filtered=true;if(option!=null){option.confirmed=false;option.watchReason="Major constituent chart pattern opposes the index setup."+(option.contractQualified?"":" "+option.watchReason);result.watchCandidate=option;}return result;}
+        if(result.strength<62){result.message="Confirmed direction, but signal strength is below 62/100; showing any option as watch-only.";result.filtered=true;if(option!=null){option.confirmed=false;option.watchReason="Chart strength is below the 62/100 confirmation threshold."+(option.contractQualified?"":" "+option.watchReason);result.watchCandidate=option;}return result;}
+        if(option==null){result.message="The index signal is confirmed, but Upstox returned no usable option quotes in the near-the-money range.";return result;}
+        if(!option.contractQualified){option.confirmed=false;option.watchReason="Option metrics need improvement before a trade can qualify: "+option.watchReason;result.watchCandidate=option;result.message="Chart confirmation passed, but the best contract is watch-only because its option-chain checks did not pass.";result.filtered=true;return result;}
+        option.confirmed=true;result.candidate=option;result.message="Confirmed on two closed one-minute candles; chart and option-chain checks passed.";
         return result;
     }
 
-    private Signal signal(List<NativeApi.Bar> bars,int idx){
+    public static int historicalDirection(List<NativeApi.Bar> bars,int idx){return signal(bars,idx).direction;}
+    private static Signal signal(List<NativeApi.Bar> bars,int idx){
         Signal s=new Signal();NativeApi.Bar bar=bars.get(idx);int lo=Math.max(0,idx-12),refLo=Math.max(0,idx-22);
         if(idx-lo<8){s.label="Insufficient history";return s;}
         double high=-Double.MAX_VALUE,low=Double.MAX_VALUE,vsum=0;int vn=0;
@@ -77,30 +116,48 @@ public final class SignalScanner {
         String event=spring?"Spring":upthrust?"Upthrust":sos?"SOS breakout":sow?"SOW breakdown":bosUp?"Bullish BOS":bosDown?"Bearish BOS":"No structure break";
         s.direction=dir;s.bias=bias;s.label=event;s.time=bar.time;s.turtleSoupDirection=turtleDirection;s.turtleSoupLabel=turtleLabel;return s;
     }
+    private static String directionText(int direction){return direction>0?"bullish BUY CE":direction<0?"bearish BUY PE":"neutral/no qualifying direction";}
 
-    private Candidate buildCandidate(int index,int dir,double spot,int strength,Major major,long closedBarTime,String turtleSoup)throws Exception{
+    private static final class Chain {String expiry;JSONArray rows;int lot=1;}
+    private Chain loadChain(int index)throws Exception{
         JSONArray contracts=api.optionContracts(NativeApi.INDEX_KEYS[index]);String expiry=null;LocalDate today=LocalDate.now(IST);
-        for(int i=0;i<contracts.length();i++){JSONObject c=contracts.optJSONObject(i);if(c==null)continue;String e=c.optString("expiry","");if(e.length()>=10)e=e.substring(0,10);try{LocalDate d=LocalDate.parse(e);if(d.isAfter(today)&& (expiry==null||d.isBefore(LocalDate.parse(expiry))))expiry=e;}catch(Exception ignored){}}
+        for(int i=0;i<contracts.length();i++){JSONObject c=contracts.optJSONObject(i);if(c==null)continue;String e=c.optString("expiry","");if(e.length()>=10)e=e.substring(0,10);try{LocalDate d=LocalDate.parse(e);if(!d.isBefore(today)&& (expiry==null||d.isBefore(LocalDate.parse(expiry))))expiry=e;}catch(Exception ignored){}}
         if(expiry==null)throw new IllegalStateException("Upstox returned no unexpired options for this index.");
-        JSONArray rows=api.optionChain(NativeApi.INDEX_KEYS[index],expiry);JSONObject chosen=null,leg=null;double best=Double.MAX_VALUE;String type=dir>0?"CE":"PE";
+        Chain chain=new Chain();chain.expiry=expiry;for(int i=0;i<contracts.length();i++){JSONObject c=contracts.optJSONObject(i);if(c!=null&&c.optString("expiry").startsWith(expiry))chain.lot=Math.max(1,c.optInt("lot_size",1));}
+        chain.rows=api.optionChain(NativeApi.INDEX_KEYS[index],expiry);return chain;
+    }
+    private Candidate buildCandidate(int index,int dir,double spot,int strength,Major major,long closedBarTime,String turtleSoup,String chartPattern,Chain chain)throws Exception{
+        return buildCandidate(index,dir,spot,strength,major,closedBarTime,turtleSoup,chartPattern,chain,null);
+    }
+    private Candidate buildCandidate(int index,int dir,double spot,int strength,Major major,long closedBarTime,String turtleSoup,String chartPattern,Chain chain,ResearchEngine.Context research)throws Exception{
+        if(chain==null)return null;String expiry=chain.expiry;JSONArray rows=chain.rows;Candidate bestQualified=null,bestWatch=null;double bestQualifiedScore=-1,bestWatchScore=-1;String type=dir>0?"CE":"PE";
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.optJSONObject(i);if(row==null)continue;double strike=row.optDouble("strike_price",0);if(strike<=0)continue;
             JSONObject options=row.optJSONObject(type.equals("CE")?"call_options":"put_options");if(options==null)continue;
             JSONObject md=options.optJSONObject("market_data"),greeks=options.optJSONObject("option_greeks");if(md==null)continue;
-            double ask=md.optDouble("ask_price",0),bid=md.optDouble("bid_price",0),oi=md.optDouble("oi",0),volume=md.optDouble("volume",0),delta=greeks==null?0:Math.abs(greeks.optDouble("delta",0));
-            if(ask<=0||bid<=0||oi<1000||volume<100||delta<.20||delta>.75)continue;
-            double spread=(ask-bid)/ask;if(spread>.12)continue;
-            double dist=Math.abs(strike-spot)/spot;
-            if(dist>.035)continue;
-            double score=dist+spread*.8+(delta<.25||delta>.70?.006:0);
-            if(score<best){best=score;chosen=row;leg=options;}
+            double ask=md.optDouble("ask_price",0),bid=md.optDouble("bid_price",0),oi=md.optDouble("oi",0),volume=md.optDouble("volume",0),delta=greeks==null?0:greeks.optDouble("delta",0),theta=greeks==null?0:greeks.optDouble("theta",0),absDelta=Math.abs(delta);
+            if(ask<=0||bid<=0||bid>ask||oi<100||volume<20||absDelta<.15||absDelta>.85)continue;
+            double spread=(ask-bid)/ask,dist=Math.abs(strike-spot)/spot;
+            if(spread>.25||dist>.05)continue;
+            boolean qualified=oi>=1000&&volume>=100&&absDelta>=.20&&absDelta<=.75&&spread<=.12&&dist<=.035;
+            List<String> misses=new ArrayList<>();if(oi<1000)misses.add("OI below 1,000");if(volume<100)misses.add("volume below 100");if(absDelta<.20||absDelta>.75)misses.add("delta outside 0.20–0.75");if(spread>.12)misses.add("spread above 12%");if(dist>.035)misses.add("strike more than 3.5% from index");
+            double distanceScore=clamp(1-dist/.05,0,1),spreadScore=clamp(1-spread/.25,0,1),deltaScore=clamp(1-Math.abs(absDelta-.45)/.40,0,1),oiScore=clamp(Math.log1p(oi)/Math.log1p(100000),0,1),volumeScore=clamp(Math.log1p(volume)/Math.log1p(50000),0,1),thetaScore=Math.abs(theta)<1e-9?.5:clamp(1-Math.abs(theta)/Math.max(.01,ask*.10),0,1);
+            double optionScore=100*(.20*distanceScore+.15*spreadScore+.18*deltaScore+.15*oiScore+.15*volumeScore+.17*thetaScore);
+            Double researchScore=null;List<String> anomalies=new ArrayList<>();
+            if(research!=null){double iv=greeks==null?0:greeks.optDouble("iv",0),prev=md.optDouble("prev_oi",md.optDouble("previous_oi",Double.NaN));
+                ResearchEngine.Greeks g=ResearchEngine.greeks(spot,strike,research.days/365,iv,type.equals("CE"));
+                anomalies=ResearchEngine.anomalies(g,delta,md.optDouble("ltp",0),md.optDouble("previous_close_price",md.optDouble("close_price",0)),oi,prev,volume,research.lot);
+                researchScore=ResearchEngine.obas(g,delta,oi,prev,md.optDouble("ltp",0),md.optDouble("previous_close_price",md.optDouble("close_price",0)),type.equals("CE")?spot>=strike:spot<=strike,type.equals("CE"),research);
+                if(researchScore!=null&&researchScore<45)continue;
+                if(("Up framing".equals(research.framing)&&dir<0)||("Down framing".equals(research.framing)&&dir>0))continue;
+            }
+            Candidate c=new Candidate();c.index=index;c.symbol=NativeApi.SYMBOLS[index];c.label=NativeApi.LABELS[index];c.side="BUY "+type;c.expiry=expiry;c.strike=strike;c.entry=ask;c.bid=bid;c.delta=delta;c.theta=theta;c.oi=oi;c.volume=volume;c.spreadPct=spread*100;c.optionScore=optionScore;c.strength=strength;c.spot=spot;c.majorScore=major.score;c.majorCoverage=major.coverage;c.majorAsOf=major.asOf;c.majorSummary=major.summary;c.turtleSoup=turtleSoup;c.chartPattern=chartPattern;
+            c.contractQualified=qualified;c.researchScore=researchScore;c.anomalies=anomalies;c.watchReason=qualified?"":String.join(", ",misses);c.stop=Math.max(.05,Math.round(ask*.85*20)/20.0);c.target=Math.max(.05,Math.round(ask*1.20*20)/20.0);
+            if(research!=null)c.thetaMinutes=ResearchEngine.thetaMinutes(ResearchEngine.tradingDays(LocalDate.parse(expiry)),research.vix,"breakout");
+            ZonedDateTime now=ZonedDateTime.now(IST),close=now.withHour(15).withMinute(30).withSecond(0).withNano(0);long twoHours=now.plusHours(2).toInstant().toEpochMilli();long closeMs=close.toInstant().toEpochMilli();long expiryMs=LocalDate.parse(expiry).atTime(15,30).atZone(IST).toInstant().toEpochMilli();c.validUntil=Math.min(twoHours,Math.min(closeMs,expiryMs));c.createdAt=System.currentTimeMillis();c.closedBarTime=closedBarTime*1000;
+            if(qualified&&optionScore>bestQualifiedScore){bestQualifiedScore=optionScore;bestQualified=c;}else if(!qualified&&optionScore>bestWatchScore){bestWatchScore=optionScore;bestWatch=c;}
         }
-        if(chosen==null)return null;
-        JSONObject md=leg.optJSONObject("market_data"),g=leg.optJSONObject("option_greeks");double entry=md.optDouble("ask_price",0);if(entry<=0)return null;
-        Candidate c=new Candidate();c.index=index;c.symbol=NativeApi.SYMBOLS[index];c.label=NativeApi.LABELS[index];c.side="BUY "+type;c.expiry=expiry;c.strike=chosen.optDouble("strike_price");c.entry=entry;c.bid=md.optDouble("bid_price");c.delta=g==null?0:Math.abs(g.optDouble("delta",0));c.oi=md.optDouble("oi");c.volume=md.optDouble("volume");c.strength=strength;c.spot=spot;c.majorScore=major.score;c.majorCoverage=major.coverage;c.majorAsOf=major.asOf;c.majorSummary=major.summary;c.turtleSoup=turtleSoup;
-        c.stop=Math.max(.05,Math.round(entry*.85*20)/20.0);c.target=Math.max(.05,Math.round(entry*1.20*20)/20.0);
-        ZonedDateTime now=ZonedDateTime.now(IST),close=now.withHour(15).withMinute(30).withSecond(0).withNano(0);long twoHours=now.plusHours(2).toInstant().toEpochMilli();long closeMs=close.toInstant().toEpochMilli();
-        long expiryMs=LocalDate.parse(expiry).atTime(15,30).atZone(IST).toInstant().toEpochMilli();c.validUntil=Math.min(twoHours,Math.min(closeMs,expiryMs));c.createdAt=System.currentTimeMillis();c.closedBarTime=closedBarTime*1000;return c;
+        return bestQualified!=null?bestQualified:bestWatch;
     }
 
     private Major major(int index){
@@ -134,6 +191,6 @@ public final class SignalScanner {
     private static final class Signal {int direction,turtleSoupDirection;double bias;String label,turtleSoupLabel;long time;}
     private static final class Major {double score,coverage;String asOf,summary;}
     private static final class CachedComponent {long at;double score;}
-    public static final class Result {public int index,strength;public String symbol,pattern,message,majorSummary,majorAsOf;public boolean pending,filtered;public double spot,bias,majorScore,majorCoverage;public long closedAt;public Candidate candidate;}
-    public static final class Candidate {public int index,strength;public String symbol,label,side,expiry,majorAsOf,majorSummary,turtleSoup;public double strike,entry,bid,delta,oi,volume,stop,target,spot,majorScore,majorCoverage;public long validUntil,createdAt,closedBarTime;public String id(){return symbol+"|"+side+"|"+strike+"|"+expiry;}}
+    public static final class Result {public int index,strength;public String symbol,pattern,message,majorSummary,majorAsOf,insightError;public boolean pending,filtered;public double spot,bias,majorScore,majorCoverage;public long closedAt;public Candidate candidate,watchCandidate;public MarketInsights.Snapshot insights;public ResearchEngine.Context research;public List<NativeApi.Bar> chartBars=new ArrayList<>();}
+    public static final class Candidate {public int index,strength;public String symbol,label,side,expiry,majorAsOf,majorSummary,turtleSoup,watchReason,chartPattern;public boolean confirmed,contractQualified;public Double researchScore,thetaMinutes;public List<String> anomalies=new ArrayList<>();public double strike,entry,bid,delta,theta,oi,volume,spreadPct,optionScore,stop,target,spot,majorScore,majorCoverage;public long validUntil,createdAt,closedBarTime;public String id(){return symbol+"|"+side+"|"+strike+"|"+expiry;}}
 }

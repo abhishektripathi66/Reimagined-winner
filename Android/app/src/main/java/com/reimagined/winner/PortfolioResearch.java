@@ -42,7 +42,7 @@ public final class PortfolioResearch {
         double ret20=last.close/bars.get(Math.max(0,n-21)).close-1,ret60=last.close/bars.get(Math.max(0,n-61)).close-1;
         int momentum=Double.compare(ret20+ret60,0);
         int score=(int)Math.round(100*(.20*trendDirection+.18*wyckoff+.18*smc+.20*turtle+.12*volumeDirection+.12*momentum));
-        String action=turtle<0||score<=-35?"REVIEW":score>=45?"HOLD / WATCH ADD":score>=10?"HOLD":"REVIEW";
+        String action=score<=-40&&trend.equals("Bearish")?"SELL":turtle<0||score<10?"REVIEW":score>=45?"BUY":"HOLD";
         Result r=new Result();r.score=score;r.trend=trend;r.phase=phase;r.turtleSoup=turtleLabel;r.turtleDirection=turtle;r.smc=smcLabel;r.action=action;r.volumeRatio=volumeRatio;r.lastClose=last.close;r.asOf=LocalDate.ofInstant(Instant.ofEpochSecond(last.time),IST).toString();return r;
     }
 
