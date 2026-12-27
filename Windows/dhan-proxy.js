@@ -1,7 +1,7 @@
 // Local Reimagined Winner backend. Loads secrets from the adjacent .env file.
 // Start with: node dhan-proxy.js   then open http://127.0.0.1:8765/
 'use strict';
-const http=require('http'),https=require('https'),fs=require('fs'),path=require('path');
+const http=require('http'),https=require('https'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const envFile=path.join(__dirname,'.env'),loadedEnvValues=new Map();
 
 function loadEnv(file){
@@ -29,10 +29,23 @@ const allowedOrigins=new Set([`http://${HOST}:${PORT}`,`http://localhost:${PORT}
 const val=n=>String(process.env[n]||'').trim();
 const has=(...names)=>names.every(n=>!!val(n));
 const hint=s=>s?`••••${s.slice(-4)}`:'';
+let googleKeyCache={keys:[],expires:0};
+function httpsJson(url){return new Promise((resolve,reject)=>https.get(url,{headers:{'user-agent':UA,'accept':'application/json'}},r=>{let b='';r.setEncoding('utf8');r.on('data',x=>b+=x);r.on('end',()=>{try{const j=JSON.parse(b);if(r.statusCode<200||r.statusCode>=300)return reject(new Error('Google key service HTTP '+r.statusCode));resolve({json:j,headers:r.headers});}catch(e){reject(e);}});}).on('error',reject));}
+async function googleKeys(){if(googleKeyCache.expires>Date.now()&&googleKeyCache.keys.length)return googleKeyCache.keys;const r=await httpsJson('https://www.googleapis.com/oauth2/v3/certs');googleKeyCache={keys:r.json.keys||[],expires:Date.now()+Math.max(300,Math.min(21600,+(String(r.headers['cache-control']||'').match(/max-age=(\d+)/)||[])[1]||3600))*1000};return googleKeyCache.keys;}
+async function verifyGoogleIdToken(token){
+  const parts=String(token||'').split('.');if(parts.length!==3)throw new Error('Google credential is malformed.');
+  let header,claims;try{header=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));claims=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'));}catch(e){throw new Error('Google credential is malformed.');}
+  if(header.alg!=='RS256'||!header.kid)throw new Error('Google credential uses an unsupported signature.');
+  const key=(await googleKeys()).find(k=>k.kid===header.kid&&k.use==='sig');if(!key)throw new Error('Google signing key was not found; retry sign-in.');
+  const valid=crypto.verify('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),crypto.createPublicKey({key,format:'jwk'}),Buffer.from(parts[2],'base64url'));
+  const now=Math.floor(Date.now()/1000),aud=val('GOOGLE_CLIENT_ID');
+  if(!valid||!aud||claims.aud!==aud||!['accounts.google.com','https://accounts.google.com'].includes(claims.iss)||!claims.sub||!claims.email||claims.email_verified!==true||claims.exp<=now||claims.iat>now+60)throw new Error('Google sign-in could not be verified. Check the Web OAuth client ID and try again.');
+  return{name:String(claims.name||claims.given_name||claims.email).slice(0,120),email:String(claims.email).slice(0,254),picture:String(claims.picture||'').slice(0,1000),subject:String(claims.sub)};
+}
 function configStatus(){return{
   ok:true,port:PORT,aiProvider:val('AI_PROVIDER')||'claude',defaultBroker:val('DEFAULT_BROKER').toLowerCase(),
   google:{configured:has('GOOGLE_CLIENT_ID'),clientId:val('GOOGLE_CLIENT_ID')},
-  ai:{claude:{configured:has('ANTHROPIC_API_KEY'),model:val('ANTHROPIC_MODEL')||'claude-sonnet-4-20250514'},gemini:{configured:has('GEMINI_API_KEY'),model:val('GEMINI_MODEL')||'gemini-2.5-flash'},openai:{configured:has('OPENAI_API_KEY'),model:val('OPENAI_MODEL')||'gpt-4o-mini'}},
+  ai:{claude:{configured:has('ANTHROPIC_API_KEY'),model:val('ANTHROPIC_MODEL')||'claude-sonnet-4-20250514'},gemini:{configured:has('GEMINI_API_KEY'),model:val('GEMINI_MODEL')&&val('GEMINI_MODEL')!=='gemini-2.5-flash'?val('GEMINI_MODEL'):'gemini-3.5-flash-lite',fallbackModel:val('GEMINI_FALLBACK_MODEL')||'gemini-3.6-flash'},openai:{configured:has('OPENAI_API_KEY'),model:val('OPENAI_MODEL')||'gpt-4o-mini'}},
   brokers:{
     dhan:{configured:has('DHAN_CLIENT_ID','DHAN_ACCESS_TOKEN'),clientHint:hint(val('DHAN_CLIENT_ID'))},
     zerodha:{configured:has('ZERODHA_API_KEY','ZERODHA_ACCESS_TOKEN'),clientHint:hint(val('ZERODHA_CLIENT_ID'))},
@@ -119,26 +132,57 @@ async function aiRoute(provider,req,res){
   const body=await readBody(req).catch(e=>null);if(!body)return json(res,400,{errorMessage:'Invalid request body'});
   let input;try{input=JSON.parse(body.toString('utf8'));}catch(e){return json(res,400,{errorMessage:'Expected JSON'});}
   const system=String(input.system||''),user=String(input.user||'');if(!user)return json(res,400,{errorMessage:'A user message is required'});
-  let target,headers,bodyOut;
+  let target,headers,bodyOut,geminiModels=null;
   if(provider==='claude'){
     if(!has('ANTHROPIC_API_KEY'))return json(res,503,{errorMessage:'ANTHROPIC_API_KEY is not configured in .env'});
     target='https://api.anthropic.com/v1/messages';headers={'x-api-key':val('ANTHROPIC_API_KEY'),'anthropic-version':'2023-06-01','content-type':'application/json'};
     bodyOut=JSON.stringify({model:val('ANTHROPIC_MODEL')||'claude-sonnet-4-20250514',max_tokens:800,system,messages:[{role:'user',content:user}]});
   }else if(provider==='gemini'){
     if(!has('GEMINI_API_KEY'))return json(res,503,{errorMessage:'GEMINI_API_KEY is not configured in .env'});
-    target='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(val('GEMINI_MODEL')||'gemini-2.5-flash')+':generateContent';headers={'x-goog-api-key':val('GEMINI_API_KEY'),'content-type':'application/json'};
+    const configuredModel=val('GEMINI_MODEL'),primary=configuredModel&&configuredModel!=='gemini-2.5-flash'?configuredModel:'gemini-3.5-flash-lite',fallback=val('GEMINI_FALLBACK_MODEL')||'gemini-3.6-flash';geminiModels=[...new Set([primary,fallback])];
+    target='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(primary)+':generateContent';headers={'x-goog-api-key':val('GEMINI_API_KEY'),'content-type':'application/json'};
     bodyOut=JSON.stringify({contents:[{parts:[{text:system+'\n\n'+user}]}],generationConfig:{maxOutputTokens:800}});
   }else if(provider==='openai'){
     if(!has('OPENAI_API_KEY'))return json(res,503,{errorMessage:'OPENAI_API_KEY is not configured in .env'});
     target='https://api.openai.com/v1/chat/completions';headers={'Authorization':'Bearer '+val('OPENAI_API_KEY'),'content-type':'application/json'};
     bodyOut=JSON.stringify({model:val('OPENAI_MODEL')||'gpt-4o-mini',max_tokens:800,messages:[{role:'system',content:system},{role:'user',content:user}]});
   }else return json(res,404,{errorMessage:'Unknown AI provider'});
+  if(provider==='gemini'){
+    let last={status:502,body:{error:{message:'Gemini service did not return a response.'}}},failedModel=geminiModels[0];
+    for(let mi=0;mi<geminiModels.length;mi++){
+      const model=geminiModels[mi],url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent';failedModel=model;
+      for(let attempt=0;attempt<2;attempt++){
+        const result=await postJson(url,headers,bodyOut);last=result;
+        if(result.status>=200&&result.status<300)return json(res,result.status,result.body);
+        const transient=[408,429,502,503,504].includes(result.status)||result.status>=500;
+        if(attempt===0&&transient){await new Promise(resolve=>setTimeout(resolve,900));continue;}
+        break;
+      }
+      const retryable=[404,408,429,502,503,504].includes(last.status)||last.status>=500;
+      if(!retryable||mi===geminiModels.length-1)break;
+    }
+    const detail=last.body?.error?.message||last.body?.errorMessage||JSON.stringify(last.body).slice(0,240);return json(res,last.status||502,{...last.body,error:{...(last.body?.error||{}),message:'Gemini failed on '+failedModel+' after retry/fallback. '+detail}});
+  }
   // Forward a generated provider request without re-reading the already consumed browser body.
   const u=new URL(target),h={...headers,'content-length':Buffer.byteLength(bodyOut)};
   const up=https.request({hostname:u.hostname,port:443,path:u.pathname+u.search,method:'POST',headers:h},r=>{const chunks=[];r.on('data',c=>chunks.push(c));r.on('end',()=>json(res,r.statusCode||502,(()=>{let x=Buffer.concat(chunks).toString('utf8');try{return JSON.parse(x);}catch(e){return{errorMessage:x.slice(0,500)};}})()));});
   up.on('error',e=>json(res,502,{errorMessage:'AI proxy: '+e.message}));up.end(bodyOut);
 }
 
+function postJson(target,headers,body){
+  return new Promise(resolve=>{const u=new URL(target),req=https.request({hostname:u.hostname,port:443,path:u.pathname+u.search,method:'POST',headers:{...headers,'content-length':Buffer.byteLength(body)}},r=>{const chunks=[];let size=0;r.on('data',c=>{size+=c.length;if(size<=1024*1024)chunks.push(c);});r.on('end',()=>{const raw=Buffer.concat(chunks).toString('utf8');let parsed;try{parsed=JSON.parse(raw);}catch(e){parsed={error:{message:raw.slice(0,500)}};}resolve({status:r.statusCode||502,body:parsed});});});req.setTimeout(45000,()=>req.destroy(new Error('Gemini request timed out')));req.on('error',e=>resolve({status:502,body:{error:{message:'Gemini proxy: '+String(e.message||e).slice(0,200)}}}));req.end(body);});
+}
+
+const upstoxAttempts=new Map();
+async function finishUpstox(code){
+  const body=new URLSearchParams({code,client_id:val('UPSTOX_CLIENT_ID'),client_secret:val('UPSTOX_CLIENT_SECRET'),redirect_uri:val('UPSTOX_REDIRECT_URI'),grant_type:'authorization_code'}).toString();
+  return new Promise((resolve,reject)=>{
+    const req=https.request('https://api.upstox.com/v2/login/authorization/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json','Content-Length':Buffer.byteLength(body)}},res=>{
+      let raw='';res.setEncoding('utf8');res.on('data',c=>{raw+=c;if(raw.length>65536)req.destroy(new Error('Unexpected token response'));});
+      res.on('end',()=>{try{const d=JSON.parse(raw);if(res.statusCode!==200||!d.access_token)throw new Error('Upstox token exchange failed.');resolve(d.access_token);}catch(e){reject(e);}});
+    });req.setTimeout(20000,()=>req.destroy(new Error('Upstox login timed out.')));req.on('error',reject);req.end(body);
+  });
+}
 const srv=http.createServer(async(req,res)=>{
   if(!allowed(req))return json(res,403,{errorMessage:'Only the local Reimagined Winner page may use this backend.'});
   const origin=req.headers.origin;if(origin&&allowedOrigins.has(origin))res.setHeader('Access-Control-Allow-Origin',origin);
@@ -150,8 +194,34 @@ const srv=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&url.pathname==='/reimagined-winner-icon.svg'){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner-icon.svg')),{...CORS,'Content-Type':'image/svg+xml; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'App icon not found'});}
   }
+  if(req.method==='GET'&&url.pathname==='/market-research.js'){
+    try{return send(res,200,fs.readFileSync(path.join(__dirname,'market-research.js')),{...CORS,'Content-Type':'text/javascript; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'Market research module not found'});}
+  }
   if(req.method==='GET'&&url.pathname==='/ping')return json(res,200,{app:'reimagined-winner-local-backend',ok:true,port:PORT,features:['env','env-editor','ai','brokers','dhan','upstox','yf','portfolio-research','turtle-soup']});
   if(req.method==='GET'&&url.pathname==='/config')return json(res,200,configStatus());
+  if(req.method==='GET'&&url.pathname==='/auth/upstox/start'){
+    if(!has('UPSTOX_CLIENT_ID','UPSTOX_CLIENT_SECRET','UPSTOX_REDIRECT_URI'))return send(res,503,'Set the Upstox client ID, secret and redirect URI in the configuration editor.',{'Content-Type':'text/plain; charset=utf-8'});
+    const expected='http://'+req.headers.host+'/auth/upstox/callback';
+    if(val('UPSTOX_REDIRECT_URI')!==expected)return send(res,400,'Register '+expected+' with Upstox and set UPSTOX_REDIRECT_URI to that exact address.',{'Content-Type':'text/plain; charset=utf-8'});
+    for(const [k,t] of upstoxAttempts)if(Date.now()-t>600000)upstoxAttempts.delete(k);
+    const state=crypto.randomBytes(24).toString('hex');upstoxAttempts.set(state,Date.now());
+    const target=new URL('https://api.upstox.com/v2/login/authorization/dialog');
+    target.search=new URLSearchParams({response_type:'code',client_id:val('UPSTOX_CLIENT_ID'),redirect_uri:expected,state}).toString();
+    return send(res,302,'',{'Location':target.toString()});
+  }
+  if(req.method==='GET'&&url.pathname==='/auth/upstox/callback'){
+    const state=url.searchParams.get('state')||'',at=upstoxAttempts.get(state),code=url.searchParams.get('code');upstoxAttempts.delete(state);
+    if(!at||Date.now()-at>600000||!code)return send(res,400,'Upstox login expired or was cancelled. Start again.',{'Content-Type':'text/plain; charset=utf-8'});
+    try{const token=await finishUpstox(code);writeEnvValues({...readEnvValues(),UPSTOX_ACCESS_TOKEN:token});return send(res,302,'',{'Location':'/?upstox=connected'});}
+    catch(e){return send(res,502,'Upstox login could not be completed. Start again.',{'Content-Type':'text/plain; charset=utf-8'});}
+  }
+
+  if(req.method==='POST'&&url.pathname==='/auth/google'){
+    if(!has('GOOGLE_CLIENT_ID'))return json(res,503,{errorMessage:'Set GOOGLE_CLIENT_ID in .env and restart the backend.'});
+    const raw=await readBody(req).catch(()=>null);if(raw===null)return json(res,400,{errorMessage:'Could not read Google sign-in request.'});
+    try{const body=JSON.parse(raw.toString('utf8')),user=await verifyGoogleIdToken(body.credential);return json(res,200,{ok:true,user:{name:user.name,email:user.email,picture:user.picture}});}
+    catch(e){return json(res,401,{errorMessage:String(e.message||'Google sign-in failed').slice(0,200)});}
+  }
   if(req.method==='GET'&&url.pathname==='/config/values')return json(res,200,{ok:true,values:readEnvValues()});
   if(req.method==='POST'&&url.pathname==='/config/values'){
     const raw=await readBody(req).catch(e=>null);if(raw===null)return json(res,400,{errorMessage:'Could not read configuration request.'});

@@ -1,0 +1,35 @@
+Observed footprint import
+=========================
+Windows Options Intel and Android Signals have an Import observed footprint
+JSON button. Provide a JSON file under 5 MB from a trade-side data source you
+are entitled to use. Refresh the file and import again as new bars arrive.
+The app accepts only recent bars matching the selected index future instrument
+key returned by Upstox. The file expires for analysis after five minutes.
+
+Format (illustrative only, not market data)
+{
+  "example": true,
+  "source": "YOUR OBSERVED TRADE-SIDE FEED",
+  "instrumentType": "FUT",
+  "instrumentKey": "NSE_FO|ACTUAL_EXCHANGE_INSTRUMENT_KEY",
+  "bars": [
+    {
+      "symbol": "NIFTY",
+      "time": "2026-11-23T10:00:00+05:30",
+      "open": 25000, "high": 25002, "low": 24999, "close": 25001,
+      "levels": [
+        {"price": 25000, "buy": 130, "sell": 65},
+        {"price": 25001, "buy": 195, "sell": 65}
+      ]
+    }
+  ]
+}
+
+The example is deliberately rejected. For real data supply the exact future
+instrument key, actual completed one-minute bars and aggressor-classified
+buy/sell quantities in underlying units, not quote depth or candle volume.
+Set example to false only for real data. Supported symbols are NIFTY,
+BANKNIFTY and SENSEX. Include several recent bars for divergence and flow
+context. Never infer trade-side volume from OHLC candles. The import format
+does not verify provenance. If the data is absent or stale, flow-dependent
+scores and memory events remain unavailable.

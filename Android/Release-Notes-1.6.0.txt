@@ -1,0 +1,37 @@
+Reimagined Winner 1.6.0
+======================
+Windows and Android retain the existing scanner, portfolio research, journal,
+voice, notifications, configuration and backtest features. Advanced market
+research is available in Options Intel on Windows and Signals on Android.
+
+Added or extended
+- Signed gamma-times-OI proxy, zero crossing, hedge sensitivity and futures
+  versus synthetic basis when matching futures data is available.
+- Black-Scholes delta, gamma, theta, vega, rho, vanna, charm, volga and speed.
+- OI concentration, writer-bias proxy, large OI changes, 25-delta skew and
+  observed ATM straddle moving average once enough samples have accumulated.
+- Estimated candle volume profile and VWAP, 30-minute framing, initial balance,
+  prior value opening classification and two-bracket acceptance.
+- Futures depth imbalance and microprice where supplied by Upstox.
+- Optional imported trade-side footprint bars, cumulative delta, absorption,
+  divergence, price-level volume concentration and price-memory interactions.
+- Six-pillar adapted option score when all required inputs are present. A score
+  below 45 excludes a candidate. Opposing 30-minute framing can also exclude
+  a candidate. Missing inputs do not become fabricated observations.
+- Possible Greek, volume and OI anomalies are calculated for candidate contracts.
+- Journal monitors observed bids for stop, T2, breakeven after T1 and a
+  DTE/VIX-based time limit. There are no automated orders or verified fills.
+
+Important limits
+The reference project is not installed as a second backend. These are adapted
+calculations, and complete reference parity has not been established. Upstox
+quote depth is limited to the levels returned by the API. The app has no
+continuous exchange trade-by-trade footprint feed. Footprints require an
+external observed-data export and become stale after five minutes. Imported
+data is not independently authenticated. See Footprint-Format.txt.
+Dealer positioning cannot be determined from public OI. Candle-based volume
+profiles are estimates. Scoring and timeouts are heuristics and have not been
+validated for profitability. Existing historical backtests do not replay
+historical footprint, depth or complete advanced scores. Missing data and
+sampling gaps can leave journal outcomes unknown. Live broker integration and
+device behavior require testing with your account.

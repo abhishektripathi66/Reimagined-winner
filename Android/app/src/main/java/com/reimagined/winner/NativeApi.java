@@ -31,11 +31,21 @@ public final class NativeApi {
     public String value(String k) { return v(k); }
 
     public JSONObject upstox(String path) throws Exception { return request("https://api.upstox.com" + path, "GET", null, upstoxToken(), "upstox"); }
+    public JSONObject publicGet(String url) throws Exception { return request(url,"GET",null,"","public"); }
     public JSONObject indexQuotes() throws Exception {
         if (!hasUpstox()) throw new IllegalStateException("UPSTOX_ACCESS_TOKEN or UPSTOX_ANALYTICS_TOKEN is missing in the imported configuration.");
         StringBuilder keys = new StringBuilder();
         for (String key : INDEX_KEYS) { if (keys.length() > 0) keys.append(','); keys.append(URLEncoder.encode(key, "UTF-8")); }
-        JSONObject response = upstox("/v2/market-quote/quotes?instrument_key=" + keys);
+        JSONObject response;
+        try {
+            response = upstox("/v3/market-quote/quotes?instrument_key=" + keys);
+        } catch (IllegalStateException e) {
+            String message = e.getMessage() == null ? "" : e.getMessage();
+            if (!(message.contains("HTTP 400") || message.contains("HTTP 404") || message.contains("HTTP 410"))) throw e;
+            // Keep compatibility with accounts or instruments that have not yet been
+            // enabled on V3. The UI still prefers net_change to the ambiguous V2 close.
+            response = upstox("/v2/market-quote/quotes?instrument_key=" + keys);
+        }
         JSONObject data = response.optJSONObject("data"); if (data == null) throw new IllegalStateException("Upstox returned no quote data.");
         return data;
     }
@@ -50,6 +60,16 @@ public final class NativeApi {
         String path = "/v3/historical-candle/" + pathEncode(key) + "/days/1/" + end + "/" + end.minusDays(220);
         JSONObject response = upstox(path); JSONObject data = response.optJSONObject("data"); JSONArray arr = data == null ? null : data.optJSONArray("candles");
         List<Bar> bars = parseBars(arr); bars.sort((a,b) -> Long.compare(a.time,b.time)); return bars;
+    }
+    public List<Bar> historicalMinutes(String key, java.time.LocalDate from, java.time.LocalDate to) throws Exception {
+        String path = "/v3/historical-candle/" + pathEncode(key) + "/minutes/1/" + to + "/" + from;
+        JSONObject response = upstox(path); JSONObject data = response.optJSONObject("data"); JSONArray arr = data == null ? null : data.optJSONArray("candles");
+        List<Bar> bars = parseBars(arr); bars.sort((a,b) -> Long.compare(a.time,b.time)); return bars;
+    }
+    public List<Bar> historicalFiveMinutes(String key,java.time.LocalDate from,java.time.LocalDate to)throws Exception{
+        JSONObject response=upstox("/v3/historical-candle/"+pathEncode(key)+"/minutes/5/"+to+"/"+from);
+        JSONObject data=response.optJSONObject("data");List<Bar> bars=parseBars(data==null?null:data.optJSONArray("candles"));
+        bars.sort((a,b)->Long.compare(a.time,b.time));return bars;
     }
     private List<Bar> parseBars(JSONArray rows) {
         List<Bar> result = new ArrayList<>(); if (rows == null) return result;
@@ -76,11 +96,10 @@ public final class NativeApi {
         String system = "You are a concise Indian market options research assistant. Discuss only the supplied data, state uncertainty, never promise returns, and do not place orders. The output is educational information, not financial advice.";
         if (provider.equals("Gemini")) {
             String key=v("GEMINI_API_KEY"); if(key.isEmpty())throw new IllegalStateException("GEMINI_API_KEY is not configured in the imported environment file.");
-            String model=v("GEMINI_MODEL");if(model.isEmpty())model="gemini-2.5-flash";
-            JSONObject part=new JSONObject().put("text",system+"\n\nApp context:\n"+context+"\n\nUser question:\n"+question);
-            JSONObject body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(part))));
-            JSONObject r=request("https://generativelanguage.googleapis.com/v1beta/models/"+URLEncoder.encode(model,"UTF-8")+":generateContent","POST",body.toString(),key,"gemini");
-            JSONArray c=r.optJSONArray("candidates");return c!=null&&c.length()>0?c.getJSONObject(0).optJSONObject("content").optJSONArray("parts").optJSONObject(0).optString("text","No response text."):"No response text.";
+            String model=v("GEMINI_MODEL");if(model.isEmpty()||model.equals("gemini-2.5-flash"))model="gemini-3.5-flash-lite";
+            String fallback=v("GEMINI_FALLBACK_MODEL");if(fallback.isEmpty())fallback="gemini-3.6-flash";
+            String prompt=system+"\n\nApp context:\n"+context+"\n\nUser question:\n"+question;
+            JSONObject r=geminiWithFallback(model,fallback,key,prompt);JSONArray c=r.optJSONArray("candidates");if(c==null||c.length()==0)throw new IllegalStateException("Gemini returned no answer. Check the model and prompt feedback in Google AI Studio.");JSONObject content=c.getJSONObject(0).optJSONObject("content");JSONArray parts=content==null?null:content.optJSONArray("parts");StringBuilder answer=new StringBuilder();if(parts!=null)for(int i=0;i<parts.length();i++)answer.append(parts.optJSONObject(i)==null?"":parts.optJSONObject(i).optString("text",""));return answer.length()==0?"Gemini returned no text answer.":answer.toString().trim();
         }
         if (provider.equals("Claude")) {
             String key=v("ANTHROPIC_API_KEY");if(key.isEmpty())throw new IllegalStateException("ANTHROPIC_API_KEY is not configured in the imported environment file.");
@@ -95,8 +114,23 @@ public final class NativeApi {
         return r.optJSONArray("choices")!=null&&r.getJSONArray("choices").length()>0?r.getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content","No response text."):"No response text.";
     }
 
+    private JSONObject geminiWithFallback(String model,String fallback,String key,String prompt)throws Exception{
+        Exception first;
+        try{return geminiGenerateWithRetry(model,key,prompt);}catch(Exception e){first=e;}
+        if(!isGeminiFallbackError(first)||model.equals(fallback))throw first;
+        try{return geminiGenerateWithRetry(fallback,key,prompt);}catch(Exception second){throw new IllegalStateException("Gemini could not answer with "+model+" or fallback "+fallback+". The key is loaded; this may be model availability or temporary service load. Primary: "+brief(first)+" · fallback: "+brief(second),second);}
+    }
+    private JSONObject geminiGenerateWithRetry(String model,String key,String prompt)throws Exception{
+        JSONObject body=new JSONObject().put("contents",new JSONArray().put(new JSONObject().put("parts",new JSONArray().put(new JSONObject().put("text",prompt)))));
+        String url="https://generativelanguage.googleapis.com/v1beta/models/"+URLEncoder.encode(model,"UTF-8")+":generateContent";
+        try{return request(url,"POST",body.toString(),key,"gemini");}catch(Exception first){if(!isGeminiTransient(first))throw first;Thread.sleep(900L);return request(url,"POST",body.toString(),key,"gemini");}
+    }
+    private boolean isGeminiTransient(Exception e){String m=e.getMessage()==null?"":e.getMessage();if(m.contains("HTTP 408")||m.contains("HTTP 429")||m.matches("(?s).*HTTP 5[0-9][0-9].*"))return true;return e instanceof java.io.IOException;}
+    private boolean isGeminiFallbackError(Exception e){String m=e.getMessage()==null?"":e.getMessage();return isGeminiTransient(e)||m.contains("HTTP 404");}
+    private String brief(Exception e){String m=e.getMessage();return m==null?e.getClass().getSimpleName():m.substring(0,Math.min(150,m.length()));}
+
     private JSONObject request(String url, String method, String body, String credential, String kind) throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod(method);c.setConnectTimeout(12000);c.setReadTimeout(16000);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");
+        HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod(method);c.setConnectTimeout(12000);c.setReadTimeout(kind.equals("gemini")?40000:16000);c.setInstanceFollowRedirects(false);c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36");
         if(kind.equals("upstox")){c.setRequestProperty("Authorization","Bearer "+credential);}
         else if(kind.equals("anthropic")){c.setRequestProperty("x-api-key",credential);c.setRequestProperty("anthropic-version","2023-06-01");}
         else if(kind.equals("gemini")){c.setRequestProperty("x-goog-api-key",credential);}

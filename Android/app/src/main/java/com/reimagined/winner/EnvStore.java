@@ -22,6 +22,7 @@ import org.json.JSONObject;
 /** Encrypted, app-private environment configuration for the native Android client. */
 public final class EnvStore {
     private static final String FILE = "config.env.enc";
+    private static final String CHAT_FILE = "ai-chat.enc";
     private static final String OLD_FILE = ".env";
     private static final String KEY_ALIAS = "reimagined-winner-config-v1";
     private final Context context;
@@ -58,6 +59,22 @@ public final class EnvStore {
         if(target.exists()&&!target.delete())throw new IllegalStateException("Could not replace saved configuration.");
         if(!tmp.renameTo(target))throw new IllegalStateException("Could not save configuration privately.");
         new File(context.getFilesDir(),OLD_FILE).delete();
+    }
+
+    public synchronized void saveChatHistory(String json) throws Exception {
+        if(json==null||json.getBytes(StandardCharsets.UTF_8).length>128*1024)throw new IllegalArgumentException("Chat history exceeds the 128 KB limit.");
+        File target=new File(context.getFilesDir(),CHAT_FILE),tmp=new File(context.getFilesDir(),CHAT_FILE+".tmp");
+        try(FileOutputStream out=new FileOutputStream(tmp)){out.write(encrypt(json.getBytes(StandardCharsets.UTF_8)));out.getFD().sync();}
+        if(target.exists()&&!target.delete())throw new IllegalStateException("Could not replace saved chat history.");
+        if(!tmp.renameTo(target))throw new IllegalStateException("Could not save chat history privately.");
+    }
+
+    public synchronized String loadChatHistory() {
+        File file=new File(context.getFilesDir(),CHAT_FILE);if(!file.isFile())return "";
+        try(FileInputStream in=new FileInputStream(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>128*1024+32)return "";out.write(buf,0,n);}
+            return new String(decrypt(out.toByteArray()),StandardCharsets.UTF_8);
+        }catch(Exception ignored){return "";}
     }
 
     public synchronized Map<String,String> load() {
