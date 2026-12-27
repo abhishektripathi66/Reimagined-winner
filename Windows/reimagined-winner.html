@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reimagined Winner — NSE/BSE</title>
-<link rel="icon" type="image/svg+xml" href="/reimagined-winner-icon.svg">
+<link rel="icon" type="image/png" href="/reimagined-winner-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -492,6 +492,151 @@ table.ochain tr.atm td.strike-col{color:var(--green);font-weight:800}
 .guser-name{font-size:12px;font-weight:600}
 .guser-email{font-size:10px;color:var(--t3)}
 
+/* Desktop terminal */
+:root{--bg:#edf3f7;--panel:#fff;--card:#f3f7fa;--hover:#e6eff3;--green:#087b58;--t1:#172b39;--t2:#445e6e;--t3:#607886}
+:root[data-theme="dark"]{--bg:#101a24;--panel:#182633;--card:#1e2e3c;--hover:#293d4b;--green:#48d6a0;--g2:#2dbb8b;--red:#ff737b;--t1:#edf5f8;--t2:#b7c9d3;--t3:#90a7b5;--border:#304451;--chart-grid:#263947}
+body{font-family:Inter,'Segoe UI',system-ui,sans-serif}
+.terminal-heading{display:flex;flex-direction:column;gap:2px;min-width:120px}
+.terminal-heading strong{font-size:19px;letter-spacing:-.5px}
+.terminal-heading small{font-size:10px;color:var(--t3);letter-spacing:.08em;text-transform:uppercase}
+.side-brand{display:none}
+.stat-card,.feed-panel,.chart-card,.cfg-card,.opt-sig-card,.opt-banner,.side-sec{border-radius:12px}
+.stat-card,.feed-panel,.chart-card,.cfg-card{border:1px solid var(--border);box-shadow:0 2px 8px rgba(10,28,40,.07)}
+.stat-card{position:relative;overflow:hidden;background:var(--panel);padding:17px}
+.stat-card:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--green);opacity:.75}
+.stat-card:nth-child(2):before{background:var(--blue)}.stat-card:nth-child(3):before{background:var(--amber)}.stat-card:nth-child(4):before{background:var(--red)}
+.stat-val{font-family:inherit;font-size:25px;letter-spacing:-.7px}
+.stat-lbl,.feed-title{letter-spacing:.035em;font-size:11px;text-transform:none}
+.feed-hdr{padding:14px 16px}.chart-card{padding:16px}
+button:focus-visible,select:focus-visible,input:focus-visible,.tab:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.tab{white-space:nowrap}
+.quote-spark{width:100%;height:18px;grid-column:1/-1;display:block;color:var(--green)}
+.quote-spark path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.opt-sig-card{background:var(--panel);border-color:var(--border)}
+.opt-sig-card:hover{transform:none;border-color:var(--green)}
+.opt-right,.ord-side,.scr-bar,.sym-bar,.opt-live-strip{background:var(--panel)}
+.cfg-card{padding:16px}.cfg-title{font-size:14px}
+.opt-detail-title,.feed-title{letter-spacing:.015em;text-transform:none;font-size:13px}
+.opt-signal-grid{gap:12px;padding:14px}
+.opt-spot-row{background:var(--card)}
+.btm{font-family:inherit;color:var(--t3)}
+@media(min-width:901px){
+ body{display:grid;grid-template-columns:196px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:0}
+ .tabs{grid-column:1;grid-row:1/6;height:auto;display:flex;flex-direction:column;align-items:stretch;padding:20px 10px;gap:5px;background:var(--panel);border-right:1px solid var(--border);border-bottom:0;overflow-y:auto}
+ .side-brand{display:flex;align-items:center;gap:9px;padding:0 8px 23px;margin-bottom:10px;border-bottom:1px solid var(--border)}
+ .side-brand img{width:35px;height:35px}.side-brand b{font-size:14px;line-height:1.15;letter-spacing:-.4px}.side-brand small{display:block;color:var(--green);font-size:9px;letter-spacing:.11em;margin-top:3px}
+ .tab{height:42px;padding:0 11px;border:1px solid transparent;border-radius:8px;font-size:12px;color:var(--t2);gap:8px}
+ .tab.on{background:var(--hover);border-color:var(--border);color:var(--green);box-shadow:inset 3px 0 var(--green)}
+ .ai-provider-bar{grid-column:2;grid-row:1;padding:7px 16px;border-bottom:1px solid var(--border)}
+ .hdr{grid-column:2;grid-row:2;height:64px;padding:0 18px;gap:18px}
+ .hdr .logo{display:none}
+ .hdr-idx{gap:8px;flex:1;min-width:0}.hidx{position:relative;display:grid;grid-template-columns:auto auto;gap:2px 7px;padding:7px 11px;border-radius:9px;min-width:100px;background:var(--card)}
+ .hidx .n{grid-column:1/-1;font-size:10px;letter-spacing:.04em}.hidx .v{font-family:inherit;font-size:13px}.hidx .c{align-self:center}
+ .alert-banner{grid-column:2;grid-row:3}
+ .page{grid-column:2;grid-row:4;min-width:0}
+ .btm{grid-column:2;grid-row:5}
+ .dash-grid{gap:14px;padding:18px 18px 14px}
+ .signals-feed,.port-chart-row{gap:14px;padding-left:18px;padding-right:18px;padding-bottom:14px}
+ .cfg-page{padding:20px}.cfg-grid{max-width:none}
+}
+@media(min-width:901px) and (max-width:1250px){
+ .hdr{gap:8px;padding:0 10px}.hdr-right{gap:6px}.master-switch{padding:4px 6px}.hidx{gap:3px}
+}
+@media(max-width:900px){
+ .terminal-heading,.side-brand{display:none}.hdr{overflow-x:auto}.tabs{overflow-x:auto}
+ .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.tab-icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.tab-label{flex:1}
+.terminal-chart-panel{min-height:170px}
+.terminal-chart-panel summary,.opt-main details summary{color:var(--t1)}
+#optCandleChart svg{width:100%;max-height:320px;display:block}
+.opt-main details{box-shadow:0 2px 8px rgba(0,0,0,.06)}
+@media(min-width:901px){
+ .tab .tbadge{margin-left:auto}
+ .side-brand{min-height:66px}
+ .opt-body{gap:0}
+ .terminal-chart-panel{margin:14px!important;padding:16px!important}
+ .terminal-chart-panel summary{font-size:15px;letter-spacing:-.02em}
+ .opt-right{border-left:1px solid var(--border)}
+}
+@media(min-width:901px) and (max-width:1250px){
+ body{grid-template-columns:160px minmax(0,1fr)}
+ .hdr .mtime,.hdr .switch-lbl{display:none}
+ .hdr-idx .hidx:last-child{display:none}
+ .hdr .terminal-heading{min-width:90px}
+ .hidx{min-width:76px;padding:6px}
+ .tab{padding:0 7px}
+}
+
+
+/* Color and surface treatments */
+:root{
+ --hero-start:#d0f5ea;--hero-mid:#d8e8ff;--hero-end:#e9dafe;
+ --bg:#edf3fb;--panel:#fff;--card:#f3f7ff;--hover:#e2ecfa;
+ --t1:#172b46;--t2:#415b78;--t3:#526c89;--border:#cbd9ec;
+ --green:#007b60;--g2:#008c78;--blue:#2464c8;--purple:#7545c5;--amber:#9d570b;--red:#bb304a;
+ --sky:#225bb4;--violet:#6940b0;--aqua:#006f65;
+ --surface-shadow:0 5px 20px rgba(36,72,106,.10);
+}
+:root[data-theme="dark"]{
+ --bg:#172238;--panel:#21314b;--card:#293d59;--hover:#344b6c;
+ --border:#435a78;--t1:#f4f7ff;--t2:#cbd8ed;--t3:#adc0d9;
+ --green:#55e6ad;--g2:#24ba91;--red:#ff778d;--blue:#70b8ff;--purple:#c69aff;--amber:#ffc568;
+ --hero-start:#175e67;--hero-mid:#315b99;--hero-end:#674697;
+ --aqua:#59ebd0;--violet:#c5a2ff;--sky:#7cbeff;--surface-shadow:0 6px 22px rgba(4,12,27,.22);
+ --chart-grid:rgba(175,203,244,.12);
+}
+body{background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--hero-mid) 34%,transparent),transparent 48%),var(--bg)}
+.ai-provider-bar,.hdr{background:linear-gradient(105deg,var(--panel),color-mix(in srgb,var(--blue) 9%,var(--panel)));border-color:var(--border)}
+.hdr{box-shadow:0 3px 12px rgba(31,68,116,.09)}
+.side-brand{background:linear-gradient(135deg,color-mix(in srgb,var(--green) 12%,var(--panel)),color-mix(in srgb,var(--purple) 12%,var(--panel)));border-radius:13px;padding:10px!important}
+.side-brand img{border-radius:12px;box-shadow:0 0 20px color-mix(in srgb,var(--green) 23%,transparent)}
+.tab:nth-of-type(2){--nav-accent:var(--green)}.tab:nth-of-type(3){--nav-accent:var(--purple)}
+.tab:nth-of-type(4){--nav-accent:var(--blue)}.tab:nth-of-type(5){--nav-accent:var(--aqua)}
+.tab:nth-of-type(6){--nav-accent:var(--amber)}.tab:nth-of-type(7){--nav-accent:var(--violet)}
+.tab .tab-icon{color:var(--nav-accent,var(--green))}
+@media(min-width:901px){
+ .tabs{background:linear-gradient(165deg,color-mix(in srgb,var(--blue) 8%,var(--panel)),var(--panel) 60%)}
+ .tab.on{background:linear-gradient(100deg,color-mix(in srgb,var(--nav-accent,var(--green)) 20%,var(--panel)),var(--card));color:var(--t1);border-color:color-mix(in srgb,var(--nav-accent,var(--green)) 40%,var(--border));box-shadow:inset 3px 0 var(--nav-accent,var(--green))}
+ .tab:hover{background:color-mix(in srgb,var(--nav-accent,var(--green)) 10%,var(--panel));color:var(--t1)}
+}
+.hidx{border:1px solid var(--border);background:linear-gradient(135deg,var(--card),var(--panel))}
+.hidx:nth-child(1){border-top-color:var(--green)}.hidx:nth-child(2){border-top-color:var(--blue)}.hidx:nth-child(3){border-top-color:var(--purple)}.hidx:nth-child(4){border-top-color:var(--amber)}
+.market-hero{position:relative;isolation:isolate;overflow:hidden;margin:18px 18px 0;padding:23px 26px;min-height:142px;border-radius:18px;background:linear-gradient(112deg,var(--hero-start),var(--hero-mid) 55%,var(--hero-end));border:1px solid color-mix(in srgb,var(--blue) 35%,var(--border));box-shadow:var(--surface-shadow);display:flex;align-items:center}
+.market-hero:after{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 78% 12%,rgba(99,242,215,.24),transparent 45%)}
+.hero-copy{position:relative;z-index:1;max-width:65%}
+.hero-kicker{display:inline-flex;align-items:center;gap:7px;border:1px solid color-mix(in srgb,var(--aqua) 45%,transparent);background:color-mix(in srgb,var(--panel) 35%,transparent);border-radius:30px;padding:4px 9px;font-size:10px;font-weight:750;letter-spacing:.12em;color:var(--aqua)}
+.hero-kicker i{height:7px;width:7px;border-radius:50%;background:var(--green);box-shadow:0 0 9px var(--green)}
+.hero-copy h1{font-size:clamp(24px,2.5vw,38px);letter-spacing:-.055em;line-height:1.14;margin:8px 0 3px;color:var(--t1)}
+.hero-copy p{font-size:13px;color:var(--t2);line-height:1.5}
+.hero-art{position:absolute;right:0;bottom:-6%;width:40%;height:110%;z-index:0;pointer-events:none;opacity:.87}
+.stat-card:nth-child(1){--stat-accent:var(--green)}.stat-card:nth-child(2){--stat-accent:var(--blue)}
+.stat-card:nth-child(3){--stat-accent:var(--purple)}.stat-card:nth-child(4){--stat-accent:var(--amber)}
+.stat-card{background:linear-gradient(135deg,color-mix(in srgb,var(--stat-accent,var(--green)) 18%,var(--panel)),var(--panel) 80%);border:1px solid color-mix(in srgb,var(--stat-accent,var(--green)) 32%,var(--border));box-shadow:var(--surface-shadow)}
+.stat-card:before{width:4px;background:var(--stat-accent,var(--green));opacity:1}
+.stat-lbl{font-size:12px;color:var(--t2);font-weight:650}.stat-val{margin-top:8px;font-size:27px;letter-spacing:-.05em}
+.feed-panel,.chart-card,.cfg-card,.opt-sig-card{background:linear-gradient(145deg,color-mix(in srgb,var(--blue) 5%,var(--panel)),var(--panel));border:1px solid color-mix(in srgb,var(--blue) 19%,var(--border));box-shadow:var(--surface-shadow)}
+.feed-panel:nth-child(2),.port-chart-row .chart-card:nth-child(2){background:linear-gradient(145deg,color-mix(in srgb,var(--purple) 8%,var(--panel)),var(--panel))}
+.feed-hdr{background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 9%,var(--panel)),color-mix(in srgb,var(--purple) 5%,var(--panel)));border-bottom:1px solid var(--border)}
+.feed-title{color:var(--sky)}.signals-feed .feed-panel:nth-child(2) .feed-title{color:var(--violet)}
+.opt-topbar,.port-topbar,.scr-bar,.opt-live-strip{background:linear-gradient(105deg,color-mix(in srgb,var(--blue) 10%,var(--panel)),var(--panel))}
+.cfg-title,.opt-detail-title{color:var(--sky)}
+.opt-sig-card{border-left:3px solid var(--green)}
+.cfg-card:nth-child(3n+1){border-top:3px solid var(--green)}.cfg-card:nth-child(3n+2){border-top:3px solid var(--blue)}.cfg-card:nth-child(3n){border-top:3px solid var(--purple)}
+button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);color:#fff;border-color:transparent}
+@media(max-width:900px){.market-hero{margin:12px 12px 0;padding:16px;min-height:120px}.hero-art{width:35%;opacity:.65}.hero-copy{max-width:70%}.stat-val{font-size:22px}}
+@media(max-width:480px){.hero-copy{max-width:76%}.hero-art{width:29%;opacity:.45}.hero-copy p{font-size:11px}}
+@media(prefers-reduced-motion:no-preference){.stat-card,.tab,.feed-panel,.chart-card{transition:background .18s,border-color .18s,box-shadow .18s}.stat-card:hover{box-shadow:0 8px 26px color-mix(in srgb,var(--blue) 18%,transparent)}}
+
+
+.hero-art{right:2%;width:36%;height:112%;opacity:1;display:grid;place-items:center}
+.hero-art svg{position:absolute;width:100%;height:100%}
+.hero-art img{position:relative;height:66%;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 5px 12px rgba(29,71,110,.24));border-radius:20%}
+@media(max-width:480px){.hero-art{width:28%;right:1%}.hero-art img{height:48%}.hero-copy{max-width:72%}}
+
 </style>
 </head>
 <body>
@@ -517,12 +662,14 @@ table.ochain tr.atm td.strike-col{color:var(--green);font-weight:800}
 
 <!-- HEADER -->
 <div class="hdr">
+  <div class="terminal-heading"><small>Market terminal</small><strong id="terminalTitle">Dashboard</strong></div>
   <div class="logo">
-    <div class="logo-mark" aria-label="Reimagined Winner market icon"><svg viewBox="0 0 120 120" role="img" aria-hidden="true"><path d="M24 66c1-18 16-34 37-34 18 0 31 10 36 25-4 20-19 34-39 34-16 0-29-9-34-25Z" fill="#0b1425" opacity=".52"/><path d="M31 68c10-2 18-8 25-17 7 9 17 15 34 16M56 35v53" fill="none" stroke="#d4fff4" stroke-width="5" stroke-linecap="round"/><path d="M35 67V57h7v10m7 0V48h7v19m7 0V55h7v12" fill="#fff"/><path d="m38 55 12-8 10 3 16-14m-6 0 7-1-2 7" fill="none" stroke="#ffc15d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="91" cy="34" r="8" fill="#ffc15d"/><path d="M19 60l-7 5 8 5M38 88l-4 9m42-9 5 9" fill="none" stroke="#d4fff4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    <div class="logo-mark"><img src="/reimagined-winner-icon.png" alt="Reimagined Winner bull and chart icon" style="width:100%;height:100%;object-fit:contain;border-radius:9px"></div>
     <div><div class="logo-name">Reimagined Winner</div><div class="logo-sub">AutoTrader · NSE/BSE</div></div>
   </div>
   <div class="hdr-idx">
     <div class="hidx"><span class="n">NIFTY</span><span class="v" id="hN">—</span><span class="c" id="hNc">—</span></div>
+    <div class="hidx"><span class="n">BANK NIFTY</span><span class="v" id="hB">—</span><span class="c" id="hBc">—</span></div>
     <div class="hidx"><span class="n">SENSEX</span><span class="v" id="hS">—</span><span class="c" id="hSc">—</span></div>
     <div class="hidx"><span class="n">VIX</span><span class="v" id="hV">—</span></div>
   </div>
@@ -543,17 +690,37 @@ table.ochain tr.atm td.strike-col{color:var(--green);font-weight:800}
 </div>
 
 <!-- TABS -->
-<div class="tabs">
-  <div class="tab on" id="tab-dash" onclick="goTab('dash')">📊 Dashboard</div>
-  <div class="tab" id="tab-port" onclick="goTab('port')">💼 Portfolio <span class="tbadge red" id="port-badge">0</span></div>
-  <div class="tab" id="tab-scr" onclick="goTab('scr')">🔬 Screener <span class="tbadge" id="scr-badge">0</span></div>
-  <div class="tab" id="tab-opt" onclick="goTab('opt')">🎯 Options Intel <span class="tbadge red" id="opt-badge">NEW</span></div>
-  <div class="tab" id="tab-ord" onclick="goTab('ord')">📋 Orders <span class="tbadge amber" id="ord-badge">0</span></div>
-  <div class="tab" id="tab-cfg" onclick="goTab('cfg')">⚙ Algo Config</div>
+<div class="tabs" aria-label="Main navigation">
+  <div class="side-brand"><img src="/reimagined-winner-icon.png" alt=""><div><b>Reimagined<br>Winner</b><small>MARKET TERMINAL</small></div></div>
+  <div class="tab on" id="tab-dash" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('dash')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg><span class="tab-label">Dashboard</span></div>
+  <div class="tab" id="tab-port" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('port')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18v12H3z M8 8V5h8v3 M3 13h18"/></svg><span class="tab-label">Portfolio</span> <span class="tbadge red" id="port-badge">0</span></div>
+  <div class="tab" id="tab-scr" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('scr')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16 M6 16v-5 M12 16V7 M18 16V4"/></svg><span class="tab-label">Screener</span> <span class="tbadge" id="scr-badge">0</span></div>
+  <div class="tab" id="tab-opt" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('opt')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l3-8 4 15 3-8h3"/></svg><span class="tab-label">Options Intel</span> <span class="tbadge red" id="opt-badge">NEW</span></div>
+  <div class="tab" id="tab-ord" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('ord')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5"/></svg><span class="tab-label">Orders</span> <span class="tbadge amber" id="ord-badge">0</span></div>
+  <div class="tab" id="tab-cfg" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('cfg')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span class="tab-label">Algo Config</span></div>
 </div>
 
 <!-- ════════ DASHBOARD ════════ -->
 <div class="page dash-page on" id="page-dash">
+  <section class="market-hero" aria-label="Market overview">
+    <div class="hero-copy"><span class="hero-kicker"><i></i> MARKET TERMINAL</span>
+      <h1>Market overview</h1><p>Your portfolio, signals and research in one workspace.</p>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 300 150" preserveAspectRatio="xMidYMid meet">
+       <defs><linearGradient id="orbitLine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#21bba8"/><stop offset=".5" stop-color="#62a7f7"/><stop offset="1" stop-color="#a975e9"/></linearGradient></defs>
+       <g fill="none" stroke="url(#orbitLine)" stroke-width="1.5" opacity=".7">
+        <ellipse cx="160" cy="75" rx="132" ry="54" transform="rotate(-18 160 75)"/>
+        <ellipse cx="160" cy="75" rx="104" ry="43" transform="rotate(-18 160 75)"/>
+        <circle cx="160" cy="75" r="62"/><circle cx="160" cy="75" r="48"/>
+       </g>
+       <circle cx="51" cy="99" r="4" fill="#13a995"/><circle cx="253" cy="31" r="5" fill="#9664dd"/>
+       <circle cx="271" cy="106" r="3" fill="#4b95eb"/>
+      </svg>
+      <img src="/reimagined-winner-icon.png" alt="">
+    </div>
+  </section>
+
   <div class="dash-grid">
     <div class="stat-card green-glow">
       <div class="stat-lbl">Portfolio Value</div>
@@ -759,20 +926,20 @@ table.ochain tr.atm td.strike-col{color:var(--green);font-weight:800}
   <div class="opt-body">
     <div class="opt-main">
       <div id="optBanner"></div>
-      <details id="marketInsights" style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)" open>
-        <summary style="cursor:pointer;font-weight:700">Market intelligence</summary>
-      <div id="marketInsightsContent" style="margin-top:8px;font-size:12px;line-height:1.6;color:var(--t2)">Waiting for market data.</div>
-      <button class="opt-exp-sel" onclick="readMarketInsights()" style="margin-top:8px">Read market summary aloud</button>
-      <div id="researchDetails" style="font-size:12px;line-height:1.6;margin-top:8px"></div>
-      <label class="opt-exp-sel" style="display:inline-block;cursor:pointer;margin-top:8px">Import observed footprint JSON <input type="file" accept=".json,application/json" hidden onchange="importResearchFootprint(this)"></label>
-      </details>
-      <details style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)" open>
+      <details class="terminal-chart-panel" style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)" open>
         <summary style="cursor:pointer;font-weight:700">Index candle chart</summary>
         <div id="optCandleChart" style="margin-top:8px;color:var(--t3);font-size:11px">Waiting for completed candles.</div>
       </details>
       <div style="padding:10px 12px 0;font-size:11px;font-weight:700;color:var(--t2)">🏆 BUY CE / BUY PE setups <span style="font-weight:400;color:var(--t3)">— confirmed ideas and a separate forming watchlist; only confirmed setups are alertable</span></div>
       <div class="opt-signal-grid" id="optSigGrid"><div class="opt-sig-card osc-wait" style="grid-column:1/-1"><div class="osc-action" style="color:var(--t2);font-size:13px">Open this tab to start the live scan.</div></div></div>
       <div id="optPendingPanel"></div>
+      <details id="marketInsights" style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)">
+        <summary style="cursor:pointer;font-weight:700">Market intelligence</summary>
+      <div id="marketInsightsContent" style="margin-top:8px;font-size:12px;line-height:1.6;color:var(--t2)">Waiting for market data.</div>
+      <button class="opt-exp-sel" onclick="readMarketInsights()" style="margin-top:8px">Read market summary aloud</button>
+      <div id="researchDetails" style="font-size:12px;line-height:1.6;margin-top:8px"></div>
+      <label class="opt-exp-sel" style="display:inline-block;cursor:pointer;margin-top:8px">Import observed footprint JSON <input type="file" accept=".json,application/json" hidden onchange="importResearchFootprint(this)"></label>
+      </details>
       <details id="optJournal" style="margin:14px 12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)">
         <summary style="cursor:pointer;font-weight:700;color:var(--t1)">📒 Recent strikes · trade journal</summary>
         <div style="font-size:11px;color:var(--t3);margin:8px 0">Displayed recommendations and sampled bid prices on this browser. Target and stop observations describe market quotes. Actual fills and costs are excluded.</div>
@@ -2431,7 +2598,7 @@ if(saved){const c=JSON.parse(saved);Object.assign(CFG,c);document.getElementById
 // ═══════════════════════════════════════════════════════════════
 // NAV + MISC
 // ═══════════════════════════════════════════════════════════════
-function goTab(t){document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));document.getElementById('page-'+t).classList.add('on');document.getElementById('tab-'+t).classList.add('on');if(t==='ord'){renderOrders();renderPositions()}if(t==='opt'){optOnEnter()}else{optOnLeave()}}
+function goTab(t){document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));document.querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-current','false')});document.getElementById('page-'+t).classList.add('on');document.getElementById('tab-'+t).classList.add('on');document.getElementById('tab-'+t).setAttribute('aria-current','page');const heading=document.getElementById('terminalTitle');if(heading)heading.textContent=({dash:'Dashboard',port:'Portfolio',scr:'Stock Screener',opt:'Options Intel',ord:'Orders',cfg:'Algo Configuration'})[t]||'Market terminal';if(t==='ord'){renderOrders();renderPositions()}if(t==='opt'){optOnEnter()}else{optOnLeave()}}
 
 function exportCSV(){
   const data=allSigs.length?allSigs:portfolioAnalysis.map(h=>({Symbol:h.sym,Phase:h.phase,Trend:h.trend,Rec:h.rec,LTP:h.ltp,AvgCost:h.avgCost,StatementBuyValue:h.statementBuyValue,StatementClosePrice:h.statementClosePrice,StatementCloseValue:h.statementCloseValue,StatementUnrealizedPL:h.statementUnrealizedPL,PnL:h.pl?.toFixed(2),Tax:h.taxAmt?.toFixed(2),TaxType:h.isLTCG?'LTCG':'STCG'}));
@@ -2695,6 +2862,11 @@ function upPbFeedResponse(buffer){const bytes=new Uint8Array(buffer),ticks=[];fo
 function upstoxRenderTick(tick){
   const sym=Object.keys(UPSTOX_INDEX).find(k=>UPSTOX_INDEX[k]===tick.key)||Object.keys(UPSTOX_STOCKS).find(k=>UPSTOX_STOCKS[k]===tick.key);if(!sym)return;
   tick.at=Date.now();_upstoxLast[sym]=tick;
+  const quoteIds={NIFTY:['hN','hNc'],BANKNIFTY:['hB','hBc'],SENSEX:['hS','hSc']};
+  if(quoteIds[sym]){const [id,changeId]=quoteIds[sym];terminalSpark(id,tick.ltp);
+    if(sym==='BANKNIFTY'){const e=oEl(id),c=oEl(changeId),pct=tick.cp>0?(tick.ltp/tick.cp-1)*100:null;
+      if(e){e.textContent=Number(tick.ltp).toLocaleString('en-IN',{maximumFractionDigits:2});e.className='v '+(pct==null?'':pct>=0?'pos':'neg');}
+      if(c&&pct!=null){c.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';c.className='c '+(pct>=0?'pos':'neg');}}}
   const fmt=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2}),chg=tick.cp>0?(tick.ltp/tick.cp-1)*100:null;
   if(sym==='NIFTY'){const e=oEl('hN'),c=oEl('hNc');if(e){e.textContent=fmt(tick.ltp);e.className='v '+(chg==null?'':chg>=0?'pos':'neg');}if(c&&chg!=null){c.textContent=(chg>=0?'+':'')+chg.toFixed(2)+'%';c.className=chg>=0?'c pos':'c neg';}}
   if(sym==='SENSEX'){const e=oEl('hS'),c=oEl('hSc');if(e){e.textContent=fmt(tick.ltp);e.className='v '+(chg==null?'':chg>=0?'pos':'neg');}if(c&&chg!=null){c.textContent=(chg>=0?'+':'')+chg.toFixed(2)+'%';c.className=chg>=0?'c pos':'c neg';}}
@@ -3628,9 +3800,23 @@ async function fetchLivePriceBatch(symbols) {
   return results;
 }
 
+const terminalQuoteHistory=new Map();
+function terminalSpark(id,price){
+  if(!Number.isFinite(price)||price<=0)return;
+  const values=terminalQuoteHistory.get(id)||[];
+  if(values.at(-1)!==price){values.push(price);if(values.length>60)values.shift();}
+  terminalQuoteHistory.set(id,values);
+  const value=document.getElementById(id),card=value?.closest('.hidx');if(!card||values.length<2)return;
+  let svg=card.querySelector('.quote-spark');
+  if(!svg){svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.classList.add('quote-spark');svg.setAttribute('viewBox','0 0 100 20');svg.setAttribute('aria-hidden','true');svg.appendChild(document.createElementNS('http://www.w3.org/2000/svg','path'));card.appendChild(svg);}
+  const lo=Math.min(...values),hi=Math.max(...values),range=hi-lo||1;
+  svg.style.color=values.at(-1)>=values[0]?'var(--green)':'var(--red)';
+  svg.firstChild.setAttribute('d',values.map((v,i)=>(i?'L':'M')+(2+96*i/(values.length-1)).toFixed(1)+' '+(18-16*(v-lo)/range).toFixed(1)).join(' '));
+}
 async function fetchIndicesLive() {
   const indices = [
     { sym: '%5ENSEI',  id: 'hN',  cid: 'hNc',  label: 'Nifty' },
+    { sym: '%5ENSEBANK', id: 'hB', cid: 'hBc', label: 'Bank Nifty' },
     { sym: '%5EBSESN', id: 'hS',  cid: 'hSc',  label: 'Sensex' },
     { sym: '%5EINDIAVIX', id: 'hV', cid: null,  label: 'VIX' },
   ];
@@ -3641,6 +3827,7 @@ async function fetchIndicesLive() {
       const m = d?.chart?.result?.[0]?.meta;
       if (!m) return;
       const price = m.regularMarketPrice;
+      terminalSpark(idx.id,price);
       const prev  = m.previousClose || price;
       const chgPct = ((price - prev) / prev * 100);
       const el = document.getElementById(idx.id);

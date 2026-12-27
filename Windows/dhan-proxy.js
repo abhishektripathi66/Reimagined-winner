@@ -191,6 +191,9 @@ const srv=http.createServer(async(req,res)=>{
   if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/app'||url.pathname==='/reimagined-winner.html')){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner.html')),{...CORS,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"});}catch(e){return json(res,500,{errorMessage:'Could not read reimagined-winner.html'});}
   }
+  if(req.method==='GET'&&url.pathname==='/reimagined-winner-icon.png'){
+    try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner-icon.png')),{...CORS,'Content-Type':'image/png'});}catch(e){return json(res,404,{errorMessage:'App icon not found'});}
+  }
   if(req.method==='GET'&&url.pathname==='/reimagined-winner-icon.svg'){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner-icon.svg')),{...CORS,'Content-Type':'image/svg+xml; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'App icon not found'});}
   }
