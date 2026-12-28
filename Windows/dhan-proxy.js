@@ -2,6 +2,8 @@
 // Start with: node dhan-proxy.js   then open http://127.0.0.1:8765/
 'use strict';
 const http=require('http'),https=require('https'),fs=require('fs'),path=require('path'),crypto=require('crypto');
+const marketNews=require('./market-news.js');
+const mutualNav=require('./mutual-nav.js');
 const envFile=path.join(__dirname,'.env'),loadedEnvValues=new Map();
 
 function loadEnv(file){
@@ -188,6 +190,14 @@ const srv=http.createServer(async(req,res)=>{
   const origin=req.headers.origin;if(origin&&allowedOrigins.has(origin))res.setHeader('Access-Control-Allow-Origin',origin);
   if(req.method==='OPTIONS')return send(res,204,'',CORS);
   const url=new URL(req.url,'http://127.0.0.1');
+  if(req.method==='GET'&&url.pathname==='/mutual-nav'){
+    try{return json(res,200,{items:await mutualNav.findNav(url.searchParams.get('q')||'',url.searchParams.get('code')||''),source:'AMFI India'});}
+    catch(e){return json(res,503,{errorMessage:e.message||'AMFI NAV unavailable.'});}
+  }
+  if(req.method==='GET'&&url.pathname==='/market-news'){
+    try{return json(res,200,await marketNews.getNews(url.searchParams.get('topic')||'indices',url.searchParams.get('symbol')||''));}
+    catch(e){return json(res,503,{errorMessage:e.message||'News feed unavailable.'});}
+  }
   if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/app'||url.pathname==='/reimagined-winner.html')){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner.html')),{...CORS,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"});}catch(e){return json(res,500,{errorMessage:'Could not read reimagined-winner.html'});}
   }
@@ -196,6 +206,9 @@ const srv=http.createServer(async(req,res)=>{
   }
   if(req.method==='GET'&&url.pathname==='/reimagined-winner-icon.svg'){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'reimagined-winner-icon.svg')),{...CORS,'Content-Type':'image/svg+xml; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'App icon not found'});}
+  }
+  if(req.method==='GET'&&url.pathname==='/market-views.js'){
+    try{return send(res,200,fs.readFileSync(path.join(__dirname,'market-views.js')),{...CORS,'Content-Type':'text/javascript; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'Market views module not found'});}
   }
   if(req.method==='GET'&&url.pathname==='/market-research.js'){
     try{return send(res,200,fs.readFileSync(path.join(__dirname,'market-research.js')),{...CORS,'Content-Type':'text/javascript; charset=utf-8'});}catch(e){return json(res,404,{errorMessage:'Market research module not found'});}

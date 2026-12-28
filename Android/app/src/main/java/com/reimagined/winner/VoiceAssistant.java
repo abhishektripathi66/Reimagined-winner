@@ -48,6 +48,15 @@ public final class VoiceAssistant implements TextToSpeech.OnInitListener {
         return prefs.edit().putString(MARKET_DAY, today).commit();
     }
 
+    public static synchronized boolean claimChartEvent(Context context,int index,String pattern) {
+        if(!isEnabled(context)||pattern==null||index<0||index>2)return false;
+        SharedPreferences prefs=context.getSharedPreferences(PREFS,Context.MODE_PRIVATE);
+        String key="voice_chart_pattern_"+index,previous=prefs.getString(key,"");
+        if(previous.equals(pattern))return false;
+        prefs.edit().putString(key,pattern).apply();
+        return !previous.isEmpty()&&pattern.toLowerCase(Locale.US).matches(".*(spring|upthrust|break|sweep|bullish|bearish|sos|sow).*");
+    }
+
     public void speak(String message) {
         if (!isEnabled(context) || message == null || message.trim().isEmpty()) return;
         synchronized (this) {
@@ -64,8 +73,8 @@ public final class VoiceAssistant implements TextToSpeech.OnInitListener {
         if (engine == null || status != TextToSpeech.SUCCESS) return;
         int result = engine.setLanguage(new Locale("en", "IN"));
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) engine.setLanguage(Locale.US);
-        engine.setSpeechRate(1.0f);
-        engine.setPitch(1.0f);
+        engine.setSpeechRate(1.04f);
+        engine.setPitch(0.82f);
         ready = true;
         while (!queued.isEmpty()) speakNow(queued.removeFirst());
     }

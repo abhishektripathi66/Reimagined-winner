@@ -1,4 +1,4 @@
-Reimagined Winner 1.8.0 for Windows
+Reimagined Winner 1.9.1 for Windows
 ==================================
 1. Extract the entire ZIP into a folder.
 2. Copy .env.example to .env and enter the values you use.
@@ -43,6 +43,14 @@ Options Intel includes descriptive chain and candle-profile analytics and a read
 
 Advanced research
 Open Options Intel and inspect Additional research. See Footprint-Format.txt
-for optional observed trade-side imports and Release-Notes-1.8.0.txt for limits.
+for optional observed trade-side imports and Release-Notes-1.9.1.txt for limits.
 
-See Release-Notes-1.8.0.txt for the updated appearance.
+See Release-Notes-1.9.1.txt for the updated appearance.
+
+Portfolio > Mutual funds: enter a fund name or AMFI scheme code, select the exact plan and option, then add the units and average cost. Refresh published NAVs from the same section.
+News & Events is available in the main navigation. Voice can be enabled in Options Intel or News & Events.
+See Release-Notes-1.9.1.txt for scope and limitations.
+
+Portfolio > Mutual funds: enter a fund name or AMFI scheme code, select the exact plan and option, then add the units and average cost. Refresh published NAVs from the same section.
+News & Events is available in the main navigation. Voice can be enabled in Options Intel or News & Events.
+See Release-Notes-1.9.1.txt for scope and limitations.

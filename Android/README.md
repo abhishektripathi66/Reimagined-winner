@@ -84,3 +84,9 @@ Signals includes market intelligence for option-chain PCR, max pain, gamma conce
 ## Version 1.6.0
 
 Signals includes Advanced market research and optional observed footprint import. See Release-Notes-1.6.0.txt and Footprint-Format.txt in the source archive. Full reference parity and live profitability have not been established. The APK is a complete debug-signed build. The local development signing key is not distributed.
+
+## Version 1.9.0
+Portfolio includes Indian stocks, US stocks, mutual funds and bonds. Select an AMFI scheme for published NAV and date updates. US stocks and bonds use manual prices. News uses Google News RSS. Index charts cover all three Indian indices. Speech pitch is lowered where supported.
+
+## Version 1.9.1
+Portfolio includes Indian stocks, US stocks, mutual funds and bonds. Select an AMFI scheme for published NAV and date updates. US stocks and bonds use manual prices. News uses Google News RSS. Index charts cover all three Indian indices. Speech pitch is lowered where supported.

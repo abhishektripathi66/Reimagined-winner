@@ -70,7 +70,7 @@ public final class SignalScanner {
             else if(b.direction==0)result.message="Latest closed candle is neutral after a "+previous+" pattern; confirmation reset.";
             else result.message="Last two closed candles disagree ("+previous+" then "+latest+"); waiting for two aligned closes.";
             result.pending=true;
-            int watchDir=b.direction!=0?b.direction:(Math.abs(b.bias)>=.22?(b.bias>0?1:-1):0);
+            int watchDir=b.direction!=0?b.direction:(Math.abs(b.bias)>=.05?(b.bias>0?1:-1):0);
             if(watchDir!=0){Major watchMajor=major(index);result.majorScore=watchMajor.score;result.majorCoverage=watchMajor.coverage;result.majorAsOf=watchMajor.asOf;result.majorSummary=watchMajor.summary;double comp=watchMajor.coverage>=.50?Math.max(0,Math.min(1,(1+watchDir*watchMajor.score)/2)):0.5,ts=b.turtleSoupDirection==watchDir?1:b.turtleSoupDirection==0?.5:0;int watchStrength=(int)Math.round(100*(.60*Math.abs(b.bias)+.30*comp+.10*ts));Candidate watch=buildCandidate(index,watchDir,last.close,watchStrength,watchMajor,last.time,b.turtleSoupLabel,b.label,chain,result.research);if(watch!=null){watch.confirmed=false;watch.watchReason="Waiting for two aligned completed candles."+(watch.contractQualified?"":" "+watch.watchReason);result.watchCandidate=watch;}}
             return result;
         }

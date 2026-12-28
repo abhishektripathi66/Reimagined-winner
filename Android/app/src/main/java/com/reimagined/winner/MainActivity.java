@@ -87,8 +87,24 @@ public class MainActivity extends Activity {
     private final List<ChatMessage> chatHistory=new ArrayList<>();private String selectedAiProvider="Gemini";
     private int selectedIndex=0; private boolean scanAllIndices=true; private SignalScanner.Candidate current; private final SignalScanner.Candidate[] activeByIndex=new SignalScanner.Candidate[3],watchByIndex=new SignalScanner.Candidate[3];private final long[] lastScannedClosedBars=new long[3];private final int[] invalidBars=new int[3];private final String[] lastAlertIds={"","",""};
     private final Map<Integer,List<NativeApi.Bar>> chartByIndex=new HashMap<>();
+    private boolean chartBusy=false,newsBusy=false;
+    private int chartRemaining=0;
+    private long chartAttempt=0,newsAttempt=0,lastQuoteAttempt=0;
+    private static final long CHART_REFRESH_MS=15000;
+    private final CandleChart[] chartViews=new CandleChart[3];
+    private final TextView[] chartStatuses=new TextView[3],chartPrices=new TextView[3];
+    private final long[] chartChecked=new long[3],quoteChecked=new long[3];
+    private final String[] chartErrors={"","",""};
+    private final NativeApi.Bar[] formingBars=new NativeApi.Bar[3];
+    private int newsTopic=0;
+    private String newsSymbol="",newsStatus="Open a topic to load headlines.";
+    private final Map<String,List<MarketNews.Item>> newsRows=new HashMap<>();
+    private final Map<String,Boolean> newsSeen=new HashMap<>();
+    private final String[] lastVoicePattern={"","",""};
     private final Map<Integer,MarketInsights.Snapshot> insightsByIndex=new HashMap<>();
     private boolean backtestBusy=false;private OptionBacktester.Result backtestResult;private String backtestError="";
+    private int portfolioAsset=0;
+    private static final String[] ASSET_TYPES={"Indian stocks","US stocks","Mutual funds","Bonds"};
     private String lastPortfolioImportSummary="No statement imported yet.";
     private String scannerMessage="No scan has completed yet. Tap Scan now to check the latest closed candles.";
     private String priceRefreshError="";private long lastPriceRefreshAt=0,lastAutomaticScanAt=0;
@@ -97,12 +113,13 @@ public class MainActivity extends Activity {
     private VoiceAssistant voiceAssistant;
 
     @Override public void onCreate(Bundle state){super.onCreate(state);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);envStore=new EnvStore(this);env=envStore.load();api=new NativeApi(env);scanner=new SignalScanner(api,this);globalScanner=new GlobalMarketScanner(api);voiceAssistant=new VoiceAssistant(this);light=getPreferences(0).getBoolean("light",true);googleUserName=getPreferences(0).getString("google_name","");googleUserEmail=getPreferences(0).getString("google_email","");loadHoldings();loadAiChatHistory();createNotificationChannel();requestNotificationPermission();getWindow().setStatusBarColor(colorBg());getWindow().setNavigationBarColor(colorBg());render();}
-    @Override protected void onResume(){super.onResume();foreground=true;scheduleRefresh(200);scheduleClock();ensureTradeMonitor();}
+    @Override protected void onResume(){super.onResume();foreground=true;chartAttempt=0;lastQuoteAttempt=0;scheduleRefresh(200);scheduleClock();ensureTradeMonitor();}
     @Override protected void onPause(){foreground=false;handler.removeCallbacks(refreshLoop);handler.removeCallbacks(clockLoop);super.onPause();}
     @Override protected void onDestroy(){if(voiceAssistant!=null)voiceAssistant.shutdown();io.shutdownNow();super.onDestroy();}
 
     private void render(){
         cardIndex=0;
+        java.util.Arrays.fill(chartViews,null);java.util.Arrays.fill(chartStatuses,null);java.util.Arrays.fill(chartPrices,null);
         validityTexts=new TextView[3];homeQuoteStatus=null;homePriceViews=null;homeChangeViews=null;
         aiInput=null;
         configureSystemBars();
@@ -123,9 +140,9 @@ public class MainActivity extends Activity {
         topStatus=text("",11,colorMuted());topStatus.setPadding(dp(16),dp(8),dp(16),dp(8));topStatus.setBackground(background(new int[]{colorPanelTop(),colorPanel()},dp(12)));root.addView(topStatus);
         scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(14),dp(8),dp(14),dp(20));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=new LinearLayout(this);nav.setGravity(Gravity.CENTER);nav.setPadding(dp(5),dp(5),dp(5),dp(5));nav.setBackground(background(new int[]{colorPanelTop(),colorPanel()},0));nav.setElevation(dp(5));String[] items={"Home","Signals","Screener","Portfolio","AI","Settings"};
-        for(String item:items){boolean selected=item.equals(tab)||("Journal".equals(tab)&&item.equals("Signals"));LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);b.setContentDescription(item);b.setSelected(selected);if(selected)b.setBackground(paletteSurface(navAccent(item),dp(10)));b.addView(new NavIcon(item,selected),new LinearLayout.LayoutParams(dp(22),dp(22)));TextView label=text(item,10,selected?navAccent(item):colorMuted());label.setGravity(Gravity.CENTER);if(selected)label.setTypeface(null,Typeface.BOLD);b.addView(label);b.setOnClickListener(v->{tab=item;editingConfig=false;render();if("Home".equals(item))refreshPrices();});nav.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));}root.addView(nav);
+        for(String item:items){boolean selected=item.equals(tab)||("Journal".equals(tab)&&item.equals("Signals"))||("News".equals(tab)&&item.equals("Home"));LinearLayout b=new LinearLayout(this);b.setOrientation(LinearLayout.VERTICAL);b.setGravity(Gravity.CENTER);b.setContentDescription(item);b.setSelected(selected);if(selected)b.setBackground(paletteSurface(navAccent(item),dp(10)));b.addView(new NavIcon(item,selected),new LinearLayout.LayoutParams(dp(22),dp(22)));TextView label=text(item,10,selected?navAccent(item):colorMuted());label.setGravity(Gravity.CENTER);if(selected)label.setTypeface(null,Typeface.BOLD);b.addView(label);b.setOnClickListener(v->{tab=item;editingConfig=false;render();if("Home".equals(item))refreshPrices();});nav.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));}root.addView(nav);
         setContentView(root);updateTopStatus();
-        if("Home".equals(tab))renderHome();else if("Signals".equals(tab))renderSignals();else if("Journal".equals(tab))renderJournal();else if("Screener".equals(tab))renderScreener();else if("Portfolio".equals(tab))renderPortfolio();else if("AI".equals(tab))renderAi();else if(editingConfig)renderConfigEditor();else renderSettings();
+        if("Home".equals(tab))renderHome();else if("Signals".equals(tab))renderSignals();else if("News".equals(tab))renderNews();else if("Journal".equals(tab))renderJournal();else if("Screener".equals(tab))renderScreener();else if("Portfolio".equals(tab))renderPortfolio();else if("AI".equals(tab))renderAi();else if(editingConfig)renderConfigEditor();else renderSettings();
     }
 
     private void renderJournal(){
@@ -184,11 +201,12 @@ public class MainActivity extends Activity {
         }
     }
     private final class CandleChart extends View {
-        private final List<NativeApi.Bar> bars;
-        CandleChart(List<NativeApi.Bar> bars){super(MainActivity.this);this.bars=bars;setContentDescription("Completed one-minute index candles");}
+        private List<NativeApi.Bar> bars;
+        CandleChart(List<NativeApi.Bar> bars){super(MainActivity.this);this.bars=bars;setContentDescription("One-minute index candles");}
+        void setBars(List<NativeApi.Bar> value){bars=value;invalidate();}
         @Override protected void onDraw(android.graphics.Canvas canvas){
             super.onDraw(canvas);if(bars.isEmpty())return;
-            double low=Double.MAX_VALUE,high=-Double.MAX_VALUE;for(NativeApi.Bar b:bars){low=Math.min(low,b.low);high=Math.max(high,b.high);}if(high<=low)return;
+            double low=Double.MAX_VALUE,high=-Double.MAX_VALUE;for(NativeApi.Bar b:bars){low=Math.min(low,b.low);high=Math.max(high,b.high);}if(high<=low){high+=Math.max(0.05,high*0.00001);low-=Math.max(0.05,low*0.00001);}
             float pad=dp(8),h=getHeight()-2*pad,step=(getWidth()-2*pad)/bars.size();
             android.graphics.Paint p=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);p.setColor(colorMuted());p.setAlpha(75);p.setStrokeWidth(1);
             for(int i=0;i<=4;i++){float y=pad+h*i/4;canvas.drawLine(pad,y,getWidth()-pad,y,p);}
@@ -264,6 +282,7 @@ public class MainActivity extends Activity {
         Button scan=button("Scan market",true);scan.setOnClickListener(v->{refreshPrices();runScan(true);});summary.addView(scan);body.addView(summary,spaceBottom());
         LinearLayout row=new LinearLayout(this);Button signals=button("Open signals",false);signals.setOnClickListener(v->{tab="Signals";render();});row.addView(signals,new LinearLayout.LayoutParams(0,dp(48),1));
         Button settings=button("Configuration",false);settings.setOnClickListener(v->{tab="Settings";render();});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.leftMargin=dp(8);row.addView(settings,lp);body.addView(row);
+        Button news=button("News & market events",false);news.setOnClickListener(v->{tab="News";render();loadNews(true);});body.addView(news,spaceBottom());
     }
     private String compactRupee(double n){return "₹"+NumberFormat.getNumberInstance(new Locale("en","IN")).format(Math.round(n*100)/100.0);}
     private static final int PICK_RESEARCH_FEED=7714;
@@ -276,7 +295,15 @@ public class MainActivity extends Activity {
         LinearLayout journal=card();journal.addView(text("Recent strikes & trade history",16,colorText()));journal.addView(text("Review displayed setups, observed bid prices and outcomes. Monitoring requires an active app or background monitor.",12,colorMuted()));Button history=button("Open trade journal",true);history.setOnClickListener(v->{tab="Journal";render();});journal.addView(history);body.addView(journal,spaceBottom());
         LinearLayout status=card();status.addView(text("LATEST SCAN",11,colorMuted()));status.addView(text(scanBusy?"Checking completed candles and major constituents…":scannerMessage,14,colorText()));status.addView(text(api.hasUpstox()?"Market-data source: Upstox direct HTTPS · automatic confirmation scan about once a minute":"Waiting for Upstox token in imported environment",12,colorMuted()));body.addView(status,spaceBottom());
         int chartIndex=selectedIndex;if(scanAllIndices&&current!=null)chartIndex=current.index;
-        List<NativeApi.Bar> bars=chartByIndex.get(chartIndex);if(bars!=null&&!bars.isEmpty()){LinearLayout chart=card();chart.addView(text(NativeApi.LABELS[chartIndex]+" · completed 1-minute candles",14,colorText()));chart.addView(new CandleChart(bars),new LinearLayout.LayoutParams(-1,dp(150)));body.addView(chart,spaceBottom());}
+        for(int i=0;i<3;i++){
+            LinearLayout chart=card();chart.addView(text(NativeApi.LABELS[i]+" · completed 1-minute candles",14,colorText()));
+            chartPrices[i]=text("Awaiting quote",16,colorText());chart.addView(chartPrices[i]);
+            chartViews[i]=new CandleChart(new ArrayList<>());chart.addView(chartViews[i],new LinearLayout.LayoutParams(-1,dp(150)));
+            chartStatuses[i]=text("",11,colorMuted());chart.addView(chartStatuses[i]);paintIndexChart(i);
+            body.addView(chart,spaceBottom());
+        }
+        Button refreshCharts=button("Refresh all index charts",false);refreshCharts.setOnClickListener(v->loadIndexCharts(true));body.addView(refreshCharts,spaceBottom());
+        if(api.hasUpstox())loadIndexCharts(false);
         MarketInsights.Snapshot insight=insightsByIndex.get(chartIndex);if(insight!=null)renderInsights(chartIndex,insight);
         ResearchEngine.Context research=researchByIndex[chartIndex];
         LinearLayout extra=card();extra.addView(text("Advanced market research",16,colorText()));
@@ -298,6 +325,7 @@ if(research.nearestGreeks!=null){ResearchEngine.Greeks g=research.nearestGreeks;
         if(activeCount==0&&watchCount==0){LinearLayout empty=card();empty.setGravity(Gravity.CENTER);empty.setPadding(dp(18),dp(28),dp(18),dp(28));empty.addView(text("No confirmed trade right now",18,colorText()));empty.addView(text("The scanner still shows near-qualified contracts in the watchlist when chart direction is forming or option-chain metrics need improvement. A watchlist row is not an entry signal; confirmed trades still require aligned completed candles and qualifying OI, delta, theta, volume and spread.",13,colorMuted()));body.addView(empty);}
         LinearLayout note=card();note.addView(text("Confirmation & risk",13,colorText()));note.addView(text("Requires two consecutive completed 1-minute bars with aligned Wyckoff / structure direction. Major-weight patterns can block an opposing setup. Options are filtered by live bid/ask, volume, open interest and delta. Strength is a rule score, not a win probability or backtest result. Verify the live contract and manage risk yourself.",12,colorMuted()));body.addView(note,spaceBottom());renderOptionBacktest();
     }
+    private String scoreLabel(int score,boolean confirmed){return !confirmed||score<60?"Not recommended":score>=80?"Highly recommended · rule score":"Moderate · rule score";}
     private String metric(Double n){return n==null?"Unavailable":String.format(Locale.US,"%.2f",n);}
     private void renderInsights(int index,MarketInsights.Snapshot s){
         LinearLayout panel=card();panel.addView(text("Market intelligence · "+NativeApi.LABELS[index],16,colorText()));
@@ -373,10 +401,11 @@ panel.addView(text("Observed straddle MA "+metric(s.straddleMA)+" · "+s.straddl
         });
     }
     private void renderCandidate(SignalScanner.Candidate c){
-        LinearLayout card=card();card.addView(text(c.label+" · "+c.side,19,colorAccent()));card.addView(statusBadge("CONFIRMED · 2 CLOSED CANDLES",colorAccent()));card.addView(text("Strike "+format(c.strike)+" · expiry "+c.expiry,14,colorText()));card.addView(text("Ask reference "+rupee(c.entry)+" · bid "+rupee(c.bid),14,colorText()));card.addView(text("Stop "+rupee(c.stop)+" · target "+rupee(c.target)+" · chart strength "+c.strength+"/100 · option score "+Math.round(c.optionScore)+"/100",13,colorText()));card.addView(text("Option chain · OI "+NumberFormat.getIntegerInstance(Locale.US).format(c.oi)+" · volume "+NumberFormat.getIntegerInstance(Locale.US).format(c.volume)+" · delta "+String.format(Locale.US,"%+.2f",c.delta)+" · theta "+String.format(Locale.US,"%+.3f",c.theta)+"/day · spread "+String.format(Locale.US,"%.1f",c.spreadPct)+"%",12,colorText()));card.addView(text("Chart: "+(c.chartPattern==null?"OHLC/V structure":c.chartPattern)+" · major-weight coverage "+Math.round(c.majorCoverage*100)+"% · weights "+c.majorAsOf,12,colorMuted()));TextView validity=text("Validity remaining: "+remaining(c.validUntil),13,colorAccent());validityTexts[c.index]=validity;card.addView(validity);card.addView(text(c.majorSummary==null?"Major-weight pattern unavailable.":c.majorSummary,11,colorMuted()));card.addView(text("Turtle Soup: "+(c.turtleSoup==null?"Unavailable":c.turtleSoup)+" · 20-bar intraday failed-breakout proxy",11,colorMuted()));if(c.researchScore!=null)card.addView(text("Six-pillar OBAS "+metric(c.researchScore)+"/100",12,colorMuted()));card.addView(text("Not a backtested win rate. No order was placed.",11,colorMuted()));Button dismiss=button("Dismiss setup",false);dismiss.setOnClickListener(v->{activeByIndex[c.index]=null;invalidBars[c.index]=0;lastAlertIds[c.index]="";refreshCurrent();render();});card.addView(dismiss);body.addView(card,spaceBottom());
+        LinearLayout card=card();card.addView(text(c.label+" · "+c.side,19,colorAccent()));card.addView(statusBadge("CONFIRMED · 2 CLOSED CANDLES",colorAccent()));
+        card.addView(text(scoreLabel(c.strength,true)+" · chart score "+c.strength+"/100",13,c.strength>=80?colorAccent():colorMuted()));card.addView(text("Strike "+format(c.strike)+" · expiry "+c.expiry,14,colorText()));card.addView(text("Ask reference "+rupee(c.entry)+" · bid "+rupee(c.bid),14,colorText()));card.addView(text("Stop "+rupee(c.stop)+" · target "+rupee(c.target)+" · chart strength "+c.strength+"/100 · option score "+Math.round(c.optionScore)+"/100",13,colorText()));card.addView(text("Option chain · OI "+NumberFormat.getIntegerInstance(Locale.US).format(c.oi)+" · volume "+NumberFormat.getIntegerInstance(Locale.US).format(c.volume)+" · delta "+String.format(Locale.US,"%+.2f",c.delta)+" · theta "+String.format(Locale.US,"%+.3f",c.theta)+"/day · spread "+String.format(Locale.US,"%.1f",c.spreadPct)+"%",12,colorText()));card.addView(text("Chart: "+(c.chartPattern==null?"OHLC/V structure":c.chartPattern)+" · major-weight coverage "+Math.round(c.majorCoverage*100)+"% · weights "+c.majorAsOf,12,colorMuted()));TextView validity=text("Validity remaining: "+remaining(c.validUntil),13,colorAccent());validityTexts[c.index]=validity;card.addView(validity);card.addView(text(c.majorSummary==null?"Major-weight pattern unavailable.":c.majorSummary,11,colorMuted()));card.addView(text("Turtle Soup: "+(c.turtleSoup==null?"Unavailable":c.turtleSoup)+" · 20-bar intraday failed-breakout proxy",11,colorMuted()));if(c.researchScore!=null)card.addView(text("Six-pillar OBAS "+metric(c.researchScore)+"/100",12,colorMuted()));card.addView(text("Not a backtested win rate. No order was placed.",11,colorMuted()));Button dismiss=button("Dismiss setup",false);dismiss.setOnClickListener(v->{activeByIndex[c.index]=null;invalidBars[c.index]=0;lastAlertIds[c.index]="";refreshCurrent();render();});card.addView(dismiss);body.addView(card,spaceBottom());
     }
     private void renderWatchCandidate(SignalScanner.Candidate c){
-        LinearLayout card=card();card.addView(text("WATCHLIST · NOT CONFIRMED · "+c.label,12,Color.rgb(245,171,66)));card.addView(text(c.side+" · strike "+format(c.strike)+" · expiry "+c.expiry,16,colorText()));card.addView(text(c.watchReason==null?"Waiting on chart or option confirmation.":c.watchReason,12,colorMuted()));card.addView(text("Ask reference "+rupee(c.entry)+" · chart strength "+c.strength+"/100 · option score "+Math.round(c.optionScore)+"/100",12,colorText()));card.addView(text("OI "+NumberFormat.getIntegerInstance(Locale.US).format(c.oi)+" · volume "+NumberFormat.getIntegerInstance(Locale.US).format(c.volume)+" · delta "+String.format(Locale.US,"%+.2f",c.delta)+" · theta "+String.format(Locale.US,"%+.3f",c.theta)+"/day · spread "+String.format(Locale.US,"%.1f",c.spreadPct)+"%",11,colorText()));card.addView(text("Chart: "+(c.chartPattern==null?"OHLC/V structure":c.chartPattern)+" · Turtle Soup: "+(c.turtleSoup==null?"unavailable":c.turtleSoup),11,colorMuted()));card.addView(text("Reference only. No alert or order is sent until all confirmation filters pass.",10,colorMuted()));body.addView(card,spaceBottom());
+        LinearLayout card=card();card.addView(text("NOT RECOMMENDED · WATCHLIST · "+c.label,12,Color.rgb(245,171,66)));card.addView(text("Chart rule score "+c.strength+"/100 · "+scoreLabel(c.strength,false),12,Color.rgb(245,171,66)));card.addView(text(c.side+" · strike "+format(c.strike)+" · expiry "+c.expiry,16,colorText()));card.addView(text(c.watchReason==null?"Waiting on chart or option confirmation.":c.watchReason,12,colorMuted()));card.addView(text("Ask reference "+rupee(c.entry)+" · chart strength "+c.strength+"/100 · option score "+Math.round(c.optionScore)+"/100",12,colorText()));card.addView(text("OI "+NumberFormat.getIntegerInstance(Locale.US).format(c.oi)+" · volume "+NumberFormat.getIntegerInstance(Locale.US).format(c.volume)+" · delta "+String.format(Locale.US,"%+.2f",c.delta)+" · theta "+String.format(Locale.US,"%+.3f",c.theta)+"/day · spread "+String.format(Locale.US,"%.1f",c.spreadPct)+"%",11,colorText()));card.addView(text("Chart: "+(c.chartPattern==null?"OHLC/V structure":c.chartPattern)+" · Turtle Soup: "+(c.turtleSoup==null?"unavailable":c.turtleSoup),11,colorMuted()));card.addView(text("Reference only. No alert or order is sent until all confirmation filters pass.",10,colorMuted()));body.addView(card,spaceBottom());
     }
 
     private void runOptionBacktest(){
@@ -457,7 +486,14 @@ panel.addView(text("Observed straddle MA "+metric(s.straddleMA)+" · "+s.straddl
     private String aiContext(){if(current==null)return"No confirmed option setup is active. Index quotes: "+(priceAvailable[0]?rupee(price[0]):"unavailable")+".";return current.label+" "+current.side+" strike "+current.strike+" ask "+current.entry+" stop "+current.stop+" target "+current.target+" strength "+current.strength+"/100, expires "+when(current.validUntil)+". This is a model setup, not a backtested win rate.";}
 
     private void renderPortfolio(){
-        title("Portfolio research","Real completed daily candles · trend, Wyckoff, volume and Turtle Soup checks");
+        title("Portfolio research","Holdings by asset class");
+        LinearLayout categories=card();categories.addView(text("ASSET CLASS",11,colorAccent()));
+        Spinner assetPicker=new Spinner(this);assetPicker.setAdapter(spinnerAdapter(ASSET_TYPES));assetPicker.setSelection(portfolioAsset);
+        assetPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int pos,long id){if(portfolioAsset!=pos){portfolioAsset=pos;render();if(pos==2)refreshMutualNav(false);}}
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });categories.addView(assetPicker);body.addView(categories,spaceBottom());
+        if(portfolioAsset!=0){renderOtherAssets();return;}
         LinearLayout actions=card();Button importFile=button("📥 Import Groww Excel / CSV",true);importFile.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,PICK_PORTFOLIO);});actions.addView(importFile);Button analyze=button(portfolioBusy?"⏳ Analyzing…":"✨ Analyze holdings + growth candidates",false);analyze.setEnabled(!portfolioBusy);analyze.setOnClickListener(v->runPortfolioResearch());actions.addView(analyze);body.addView(actions,spaceBottom());
         LinearLayout importInfo=card();importInfo.addView(text("STATEMENT IMPORT",10,colorAccent()));importInfo.addView(text(lastPortfolioImportSummary,12,colorMuted()));importInfo.addView(text("Groww buy value, closing price/value, and statement unrealised P&L are shown separately from live research.",11,colorMuted()));body.addView(importInfo,spaceBottom());
         LinearLayout add=card();add.addView(text("Add a holding",14,colorText()));LinearLayout row=new LinearLayout(this);EditText sym=smallInput("Symbol e.g. RELIANCE"),qty=smallInput("Qty"),avg=smallInput("Avg cost ₹");qty.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);avg.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);row.addView(sym,new LinearLayout.LayoutParams(0,dp(52),1.3f));row.addView(qty,new LinearLayout.LayoutParams(0,dp(52),.8f));row.addView(avg,new LinearLayout.LayoutParams(0,dp(52),1));add.addView(row);Button addButton=button("Add holding",false);addButton.setOnClickListener(v->{try{String symbol=normalizeSymbol(sym.getText().toString());double q=Double.parseDouble(qty.getText().toString()),cost=Double.parseDouble(avg.getText().toString());if(symbol.isEmpty()||q<=0||cost<=0)throw new IllegalArgumentException("Enter symbol, quantity and average cost.");if(!NativeApi.STOCK_KEYS.containsKey(symbol))throw new IllegalArgumentException("Daily-history mapping is not available for "+symbol+" yet.");holdings.add(new Holding(symbol,q,cost));saveHoldings();render();}catch(Exception e){Toast.makeText(this,safe(e.getMessage()),Toast.LENGTH_LONG).show();}});add.addView(addButton);body.addView(add,spaceBottom());
@@ -476,6 +512,71 @@ panel.addView(text("Observed straddle MA "+metric(s.straddleMA)+" · "+s.straddl
             for(Future<SymbolResult> f:futures){try{SymbolResult r=f.get();results.put(r.symbol,r.result);}catch(Exception e){Throwable cause=e.getCause()==null?e:e.getCause();errors.put(owners.get(f),safe(cause.getMessage()));}}
             pool.shutdownNow();handler.post(()->{portfolioBusy=false;portfolioResults.clear();portfolioResults.putAll(results);portfolioErrors.clear();portfolioErrors.putAll(errors);growthCandidates.clear();for(Map.Entry<String,PortfolioResearch.Result> e:results.entrySet())if(!containsHolding(e.getKey())&&PortfolioResearch.isGrowthCandidate(e.getValue()))growthCandidates.add(e.getKey());growthCandidates.sort((a,b)->Integer.compare(portfolioResults.get(b).score,portfolioResults.get(a).score));render();Toast.makeText(this,"Daily-candle research complete · "+results.size()+" symbols scored",Toast.LENGTH_LONG).show();});
         });
+    }
+
+    private JSONArray otherAssets(){try{return new JSONArray(getPreferences(0).getString("other_assets_v1","[]"));}catch(Exception e){return new JSONArray();}}
+    private void saveOtherAssets(JSONArray rows){getPreferences(0).edit().putString("other_assets_v1",rows.toString()).apply();}
+    private void renderOtherAssets(){
+        LinearLayout form=card();form.addView(text(ASSET_TYPES[portfolioAsset],18,colorText()));
+        form.addView(text("Track units and prices in the original currency. Enter the latest price or NAV manually. Live quotes are not connected for this asset class.",12,colorMuted()));
+        EditText name=smallInput("Instrument name / symbol"),qty=smallInput("Units / quantity"),cost=smallInput("Average cost"),price=smallInput("Last price / NAV (optional)");
+        for(EditText f:new EditText[]{qty,cost,price})f.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        form.addView(name);form.addView(qty);form.addView(cost);form.addView(price);
+        final MutualNav.Fund[] selectedFund={null};
+        if(portfolioAsset==2){
+            Button find=button("Find AMFI scheme / NAV",false);LinearLayout choices=new LinearLayout(this);choices.setOrientation(LinearLayout.VERTICAL);
+            find.setOnClickListener(v->{String q=name.getText().toString().trim();if(q.isEmpty()){name.setError("Enter a fund name or scheme code");return;}
+                find.setEnabled(false);io.execute(()->{List<MutualNav.Fund> matches=null;String error="";
+                    try{matches=MutualNav.search(q);}catch(Exception e){error=safe(e.getMessage());}
+                    List<MutualNav.Fund> result=matches;String err=error;handler.post(()->{find.setEnabled(true);choices.removeAllViews();
+                        if(result==null||result.isEmpty()){choices.addView(text(err.isEmpty()?"No matching schemes.":err,12,colorMuted()));return;}
+                        choices.addView(text("Select the exact plan and option",12,colorMuted()));
+                        for(MutualNav.Fund f:result){Button pick=button(f.name+" · "+f.code+" · ₹"+f.nav+" · "+f.date,false);
+                            pick.setOnClickListener(w->{selectedFund[0]=f;name.setText(f.name);price.setText(String.valueOf(f.nav));choices.removeAllViews();choices.addView(text("AMFI NAV date "+f.date,12,colorAccent()));});choices.addView(pick);}
+                    });});});
+            form.addView(find);form.addView(choices);
+            Button refresh=button("Refresh saved AMFI NAVs",false);refresh.setOnClickListener(v->refreshMutualNav());form.addView(refresh);
+        }
+        Spinner currency=new Spinner(this);currency.setAdapter(spinnerAdapter(new String[]{"INR","USD","EUR","GBP"}));currency.setSelection(portfolioAsset==1?1:0);form.addView(currency);
+        Button add=button("Add holding",true);add.setOnClickListener(v->{try{
+            String n=name.getText().toString().trim();double q=Double.parseDouble(qty.getText().toString()),c=Double.parseDouble(cost.getText().toString());
+            String raw=price.getText().toString().trim();double px=raw.isEmpty()?-1:Double.parseDouble(raw);
+            if(n.isEmpty()||q<=0||c<0||px< -1)throw new IllegalArgumentException();
+            JSONArray rows=otherAssets();rows.put(new JSONObject().put("asset",portfolioAsset).put("name",n).put("qty",q).put("cost",c).put("price",px).put("currency",selectedFund[0]!=null?"INR":currency.getSelectedItem().toString())
+                .put("schemeCode",selectedFund[0]!=null&&selectedFund[0].name.equals(n)?selectedFund[0].code:"")
+                .put("navDate",selectedFund[0]!=null&&selectedFund[0].name.equals(n)?selectedFund[0].date:""));
+            saveOtherAssets(rows);render();
+        }catch(Exception e){Toast.makeText(this,"Enter a name, positive quantity and valid cost.",Toast.LENGTH_LONG).show();}});form.addView(add);body.addView(form,spaceBottom());
+        JSONArray rows=otherAssets();boolean found=false;
+        for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r==null||r.optInt("asset")!=portfolioAsset)continue;found=true;final int position=i;
+            LinearLayout card=card();String cur=r.optString("currency","INR");double q=r.optDouble("qty"),c=r.optDouble("cost"),px=r.optDouble("price",-1);
+            card.addView(text(r.optString("name"),16,colorText()));if(!r.optString("navDate").isEmpty())card.addView(text("AMFI NAV date "+r.optString("navDate"),11,colorAccent()));card.addView(text("Units "+format(q)+" · average "+cur+" "+format(c),12,colorMuted()));
+            if(px>=0){double pnl=(px-c)*q;card.addView(text("Value "+cur+" "+format(px*q)+" · P&L "+cur+" "+format(pnl),13,priceColor(pnl)));}
+            else card.addView(text("Price unavailable",12,colorMuted()));
+            Button edit=button("Edit price / holding",false);edit.setOnClickListener(v->{try{
+                JSONArray updated=otherAssets();JSONObject current=updated.getJSONObject(position);EditText input=new EditText(this);input.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);input.setHint("Latest price / NAV");if(px>=0)input.setText(String.valueOf(px));
+                new android.app.AlertDialog.Builder(this).setTitle("Update "+current.optString("name")).setView(input).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{try{double value=Double.parseDouble(input.getText().toString());if(value<0)throw new IllegalArgumentException();current.put("price",value);saveOtherAssets(updated);render();}catch(Exception e){Toast.makeText(this,"Enter a valid price.",Toast.LENGTH_SHORT).show();}}).show();
+            }catch(Exception ignored){}});card.addView(edit);
+            Button remove=button("Remove holding",false);remove.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setMessage("Remove this holding?").setNegativeButton("Cancel",null).setPositiveButton("Remove",(d,w)->{JSONArray updated=otherAssets();updated.remove(position);saveOtherAssets(updated);render();}).show());card.addView(remove);body.addView(card,spaceBottom());
+        }
+        if(!found){LinearLayout empty=card();empty.addView(text("No holdings in this section yet.",14,colorMuted()));body.addView(empty);}
+    }
+
+    private void refreshMutualNav(){refreshMutualNav(true);}
+    private void refreshMutualNav(boolean announce){
+        io.execute(()->{List<MutualNav.Fund> funds=null;String error="";
+            try{funds=MutualNav.all();}catch(Exception e){error=safe(e.getMessage());}
+            List<MutualNav.Fund> result=funds;String err=error;handler.post(()->{
+                if(result==null){if(announce)Toast.makeText(this,"AMFI refresh failed: "+err,Toast.LENGTH_LONG).show();return;}
+                Map<String,MutualNav.Fund> byCode=new HashMap<>();for(MutualNav.Fund f:result)byCode.put(f.code,f);
+                JSONArray rows=otherAssets();int count=0;
+                try{for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||row.optInt("asset")!=2)continue;
+                    MutualNav.Fund f=byCode.get(row.optString("schemeCode"));if(f!=null){row.put("price",f.nav);row.put("navDate",f.date);row.put("currency","INR");count++;}}
+                    saveOtherAssets(rows);
+                }catch(Exception ignored){}
+                if("Portfolio".equals(tab)&&portfolioAsset==2)render();
+                if(announce)Toast.makeText(this,"Updated "+count+" AMFI NAV(s).",Toast.LENGTH_SHORT).show();
+            });});
     }
     private boolean containsHolding(String symbol){for(Holding h:holdings)if(h.symbol.equals(symbol))return true;return false;}
     private void loadHoldings(){try{lastPortfolioImportSummary=getPreferences(0).getString("portfolio_import_summary",lastPortfolioImportSummary);JSONArray a=new JSONArray(getPreferences(0).getString("portfolio_holdings","[]"));for(int i=0;i<a.length();i++){JSONObject o=a.optJSONObject(i);if(o!=null)holdings.add(new Holding(o.optString("symbol"),o.optDouble("quantity"),o.optDouble("averageCost"),o.optString("displayName",o.optString("symbol")),o.optString("instrumentKey"),o.optDouble("statementBuyValue"),o.optDouble("statementClosePrice"),o.optDouble("statementCloseValue"),o.optDouble("statementUnrealizedPL")));}}catch(Exception ignored){}}
@@ -566,12 +667,125 @@ panel.addView(text("Observed straddle MA "+metric(s.straddleMA)+" · "+s.straddl
 
     private void section(String name){TextView s=text(name,12,colorAccent());s.setPadding(dp(3),dp(8),dp(3),dp(3));body.addView(s);}
 
-    private void refreshPrices(){if(priceBusy||!api.hasUpstox())return;priceBusy=true;io.execute(()->{try{JSONObject quotes=api.indexQuotes();boolean found=false;for(int i=0;i<3;i++){JSONObject q=findQuote(quotes,NativeApi.INDEX_KEYS[i],NativeApi.LABELS[i]);if(q==null)continue;double p=q.optDouble("last_price",0);if(p<=0)continue;double previous=q.optDouble("prev_close_price",0),net=q.optDouble("net_change",Double.NaN);if(previous<=0&&Double.isFinite(net))previous=p-net;JSONObject ohlc=q.optJSONObject("ohlc");double close=ohlc==null?q.optDouble("close_price",0):ohlc.optDouble("close",0);if(previous<=0&&close>0&&Math.abs(close-p)>0.000001)previous=close;price[i]=p;priceAvailable[i]=true; synchronized(quoteHistory[i]){java.util.ArrayList<Double> hist=quoteHistory[i];if(hist.isEmpty()||hist.get(hist.size()-1)!=p){hist.add(p);if(hist.size()>60)hist.remove(0);}}if(previous>0){change[i]=(p/previous-1)*100;changeAvailable[i]=Double.isFinite(change[i]);}else{changeAvailable[i]=false;}found=true;}if(!found)throw new IllegalStateException("Upstox returned no usable index prices.");lastPriceRefreshAt=System.currentTimeMillis();priceRefreshError="";}catch(Exception e){priceRefreshError=safe(e.getMessage());}finally{priceBusy=false;handler.post(()->{if("Home".equals(tab))updateHomePrices();updateTopStatus();});}});}
+    private void refreshPrices(){long attempt=System.currentTimeMillis();if(priceBusy||!api.hasUpstox()||attempt-lastQuoteAttempt<10000)return;lastQuoteAttempt=attempt;priceBusy=true;io.execute(()->{try{JSONObject quotes=api.indexQuotes();boolean found=false;for(int i=0;i<3;i++){JSONObject q=findQuote(quotes,NativeApi.INDEX_KEYS[i],NativeApi.LABELS[i]);if(q==null)continue;double p=q.optDouble("last_price",0);if(p<=0)continue;double previous=q.optDouble("prev_close_price",0),net=q.optDouble("net_change",Double.NaN);if(previous<=0&&Double.isFinite(net))previous=p-net;JSONObject ohlc=q.optJSONObject("ohlc");double close=ohlc==null?q.optDouble("close_price",0):ohlc.optDouble("close",0);if(previous<=0&&close>0&&Math.abs(close-p)>0.000001)previous=close;price[i]=p;priceAvailable[i]=true;quoteChecked[i]=System.currentTimeMillis(); synchronized(quoteHistory[i]){java.util.ArrayList<Double> hist=quoteHistory[i];if(hist.isEmpty()||hist.get(hist.size()-1)!=p){hist.add(p);if(hist.size()>60)hist.remove(0);}}if(previous>0){change[i]=(p/previous-1)*100;changeAvailable[i]=Double.isFinite(change[i]);}else{changeAvailable[i]=false;}found=true;}if(!found)throw new IllegalStateException("Upstox returned no usable index prices.");lastPriceRefreshAt=System.currentTimeMillis();priceRefreshError="";}catch(Exception e){priceRefreshError=safe(e.getMessage());}finally{priceBusy=false;handler.post(()->{long now=System.currentTimeMillis();if(lastPriceRefreshAt>=attempt){for(int i=0;i<3;i++){if(priceAvailable[i]&&quoteChecked[i]>=attempt)observeChartQuote(i,price[i],now);if("Signals".equals(tab))paintIndexChart(i);}}if("Home".equals(tab))updateHomePrices();updateTopStatus();});}});}
     private JSONObject findQuote(JSONObject data,String key,String label){if(data.has(key))return data.optJSONObject(key);java.util.Iterator<String> it=data.keys();while(it.hasNext()){String k=it.next();JSONObject q=data.optJSONObject(k);if(q==null)continue;String ik=q.optString("instrument_key","");String sym=q.optString("symbol","");if(ik.equals(key)||k.contains(label.replace(" ",""))||sym.equalsIgnoreCase(label)||k.toLowerCase(Locale.US).contains(key.substring(key.indexOf('|')+1).toLowerCase(Locale.US)))return q;}return null;}
-    private void runScan(boolean user){if(scanBusy)return;scanBusy=true;if("Signals".equals(tab))render();final boolean all=scanAllIndices;io.execute(()->{TradeJournal.refresh(this,api);List<SignalScanner.Result> results=new ArrayList<>();List<String> failures=new ArrayList<>();int first=all?0:selectedIndex,last=all?NativeApi.INDEX_KEYS.length:first+1;for(int i=first;i<last;i++){try{results.add(scanner.scan(i));}catch(Exception e){failures.add(NativeApi.LABELS[i]+": "+safe(e.getMessage()));}}handler.post(()->{scanBusy=false;if(results.isEmpty()){scannerMessage=failures.isEmpty()?"No scan result returned.":String.join(" · ",failures);if(scannerMessage.contains("market is closed"))expireIfPastClose();}else{for(SignalScanner.Result result:results)applyResult(result);if(all){refreshCurrent();int count=0;for(SignalScanner.Candidate candidate:activeByIndex)if(candidate!=null)count++;if(current!=null)scannerMessage="All 3 indices scanned · "+count+" confirmed setup"+(count==1?"":"s")+" active · highest score is "+current.label+" "+current.side+" at "+current.strength+"/100.";else{StringBuilder details=new StringBuilder("All 3 indices scanned · no confirmed setup. ");for(SignalScanner.Result result:results){if(details.length()>90)break;details.append(result.symbol).append(": ").append(result.message).append(". ");}scannerMessage=details.toString();}}else{SignalScanner.Result result=results.get(0);scannerMessage=result.message+" · "+result.pattern;}if(!failures.isEmpty())scannerMessage+=" · unavailable: "+String.join("; ",failures);}if("Signals".equals(tab))render();else if(user)Toast.makeText(this,scannerMessage,Toast.LENGTH_LONG).show();});});}
+
+    private NativeApi.Bar copyBar(NativeApi.Bar b){
+        NativeApi.Bar n=new NativeApi.Bar();n.time=b.time;n.open=b.open;n.high=b.high;n.low=b.low;n.close=b.close;n.volume=b.volume;n.oi=b.oi;return n;
+    }
+    private void observeChartQuote(int index,double quote,long now){
+        if(!VoiceAssistant.isMarketSessionOpen()||quote<=0)return;
+        long minute=now/60000*60;NativeApi.Bar b=formingBars[index];
+        if(b==null||b.time!=minute){
+            b=new NativeApi.Bar();b.time=minute;b.open=b.high=b.low=b.close=quote;formingBars[index]=b;
+        }else{b.high=Math.max(b.high,quote);b.low=Math.min(b.low,quote);b.close=quote;}
+    }
+    private void paintIndexChart(int i){
+        if(chartViews[i]==null||chartStatuses[i]==null||chartPrices[i]==null)return;
+        List<NativeApi.Bar> bars=new ArrayList<>(),saved=chartByIndex.get(i);
+        if(saved!=null)for(NativeApi.Bar b:saved)bars.add(copyBar(b));
+        NativeApi.Bar live=formingBars[i];long minute=System.currentTimeMillis()/60000*60;
+        if(live!=null&&live.time==minute&&VoiceAssistant.isMarketSessionOpen()){
+            if(!bars.isEmpty()&&bars.get(bars.size()-1).time==minute)bars.set(bars.size()-1,copyBar(live));else bars.add(copyBar(live));
+        }
+        if(bars.size()>31)bars=new ArrayList<>(bars.subList(bars.size()-31,bars.size()));
+        chartViews[i].setBars(bars);
+        chartPrices[i].setText(priceAvailable[i]?rupee(price[i])+(changeAvailable[i]?" · "+signed(change[i])+"%":""):"Price unavailable");
+        chartPrices[i].setTextColor(changeAvailable[i]?priceColor(change[i]):colorText());
+        String state=!api.hasUpstox()?"Connect Upstox in Settings":chartChecked[i]==0?"Loading chart…":"Checked "+when(chartChecked[i])+" · auto refresh 15s";
+        if(!chartErrors[i].isEmpty())state+=" · "+chartErrors[i];
+        if(!bars.isEmpty())state+=" · last candle "+when(bars.get(bars.size()-1).time*1000);
+        if(live!=null&&live.time==minute&&VoiceAssistant.isMarketSessionOpen())state+=" · forming candle";
+        if(!VoiceAssistant.isMarketSessionOpen())state+=" · market closed";
+        chartStatuses[i].setText(state);
+    }
+    private void loadIndexCharts(boolean force){
+        if(chartBusy||!api.hasUpstox()||(!force&&System.currentTimeMillis()-chartAttempt<CHART_REFRESH_MS))return;
+        chartBusy=true;chartAttempt=System.currentTimeMillis();
+        chartRemaining=3;
+        for(int i=0;i<3;i++){final int index=i;io.execute(()->{
+            List<NativeApi.Bar> loaded=new ArrayList<>();String error="";
+            try{List<NativeApi.Bar> bars=api.intraday(NativeApi.INDEX_KEYS[index]);
+                if(bars.isEmpty())error="No candles returned";
+                else loaded.addAll(bars.subList(Math.max(0,bars.size()-31),bars.size()));
+            }catch(Exception e){error=safe(e.getMessage());}
+            final String failure=error;
+            handler.post(()->{
+                long now=System.currentTimeMillis(),minute=now/60000*60;
+                chartErrors[index]=failure;chartChecked[index]=now;
+                List<NativeApi.Bar> completed=new ArrayList<>();
+                for(NativeApi.Bar b:loaded){
+                    if(b.time<minute)completed.add(b);
+                    else if(b.time==minute&&VoiceAssistant.isMarketSessionOpen()){
+                        NativeApi.Bar live=formingBars[index];
+                        if(live!=null&&live.time==minute){
+                            NativeApi.Bar merged=copyBar(b);merged.high=Math.max(b.high,live.high);
+                            merged.low=Math.min(b.low,live.low);merged.close=live.close;formingBars[index]=merged;
+                        }else formingBars[index]=copyBar(b);
+                    }
+                }
+                if(!completed.isEmpty())chartByIndex.put(index,completed);
+                if(foreground&&"Signals".equals(tab))paintIndexChart(index);
+                if(--chartRemaining==0)chartBusy=false;
+            });
+        });}
+    }
+    private String newsKey(int topic,String symbol){return topic+"|"+(topic==1?symbol:"");}
+    private void loadNews(boolean force){
+        long now=System.currentTimeMillis();if(newsBusy||(!force&&now-newsAttempt<300000))return;
+        newsBusy=true;newsAttempt=now;
+        int topic=newsTopic;String symbol=newsSymbol;
+        if("News".equals(tab)){newsStatus="Loading Google News headlines…"; }
+        io.execute(()->{
+            Map<String,List<MarketNews.Item>> loaded=new HashMap<>();String error="";
+            int[] topics=VoiceAssistant.isEnabled(this)?new int[]{0,1,2}:new int[]{topic};
+            for(int k:topics)try{loaded.put(newsKey(k,k==topic?symbol:""),MarketNews.fetch(k,k==topic?symbol:""));}catch(Exception e){error=safe(e.getMessage());}
+            String err=error;
+            handler.post(()->{
+                newsBusy=false;
+                for(Map.Entry<String,List<MarketNews.Item>> entry:loaded.entrySet()){
+                    boolean initialized=newsSeen.containsKey("baseline:"+entry.getKey());
+                    for(MarketNews.Item item:entry.getValue()){
+                        String key=entry.getKey()+"|"+item.link;
+                        if(initialized&&!newsSeen.containsKey(key)&&VoiceAssistant.isEnabled(this)&&voiceAssistant!=null)
+                            voiceAssistant.speak("Market news. "+item.title);
+                        newsSeen.put(key,true);
+                    }
+                    newsSeen.put("baseline:"+entry.getKey(),true);newsRows.put(entry.getKey(),entry.getValue());
+                }
+                newsStatus=err.isEmpty()?"Google News RSS · updated "+when(System.currentTimeMillis())+" IST":"Feed issue: "+err;
+                if("News".equals(tab))render();
+            });
+        });
+    }
+    private void renderNews(){
+        title("News & events","Google News headlines · indices, stocks and economic events");
+        LinearLayout controls=card();Spinner topics=new Spinner(this);topics.setAdapter(spinnerAdapter(MarketNews.TOPICS));topics.setSelection(newsTopic);
+        topics.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){if(newsTopic!=position){newsTopic=position;render();loadNews(true);}}
+            public void onNothingSelected(android.widget.AdapterView<?> p){}
+        });controls.addView(topics);
+        if(newsTopic==1){EditText symbol=new EditText(this);symbol.setSingleLine();symbol.setHint("Stock symbol, e.g. RELIANCE");symbol.setTextColor(colorText());symbol.setHintTextColor(colorMuted());symbol.setText(newsSymbol);controls.addView(symbol);
+            Button search=button("Search stock news",false);search.setOnClickListener(v->{newsSymbol=symbol.getText().toString().trim().toUpperCase(Locale.US);loadNews(true);});controls.addView(search);}
+        Button refresh=button("Refresh headlines",true);refresh.setOnClickListener(v->loadNews(true));controls.addView(refresh);
+        controls.addView(text(newsStatus,12,colorMuted()));body.addView(controls,spaceBottom());
+        List<MarketNews.Item> rows=newsRows.get(newsKey(newsTopic,newsSymbol));
+        if(rows==null){LinearLayout empty=card();empty.addView(text("No headlines loaded. Tap Refresh headlines.",13,colorMuted()));body.addView(empty);return;}
+        for(MarketNews.Item item:rows){LinearLayout card=card();card.addView(text(item.title,16,colorText()));card.addView(text(item.source+" · "+item.published,11,colorMuted()));
+            Button open=button("Open article",false);open.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(item.link)));}catch(Exception e){Toast.makeText(this,"No browser available.",Toast.LENGTH_SHORT).show();}});card.addView(open);body.addView(card,spaceBottom());}
+    }
+
+    private void renderKeepingScroll(){
+        int y=scroll==null?0:scroll.getScrollY();render();ScrollView currentScroll=scroll;
+        if(currentScroll!=null)currentScroll.post(()->currentScroll.scrollTo(0,y));
+    }
+    private void runScan(boolean user){if(scanBusy)return;scanBusy=true;if("Signals".equals(tab))renderKeepingScroll();final boolean all=scanAllIndices;io.execute(()->{TradeJournal.refresh(this,api);List<SignalScanner.Result> results=new ArrayList<>();List<String> failures=new ArrayList<>();int first=all?0:selectedIndex,last=all?NativeApi.INDEX_KEYS.length:first+1;for(int i=first;i<last;i++){try{results.add(scanner.scan(i));}catch(Exception e){failures.add(NativeApi.LABELS[i]+": "+safe(e.getMessage()));}}handler.post(()->{scanBusy=false;if(results.isEmpty()){scannerMessage=failures.isEmpty()?"No scan result returned.":String.join(" · ",failures);if(scannerMessage.contains("market is closed"))expireIfPastClose();}else{for(SignalScanner.Result result:results)applyResult(result);if(all){refreshCurrent();int count=0;for(SignalScanner.Candidate candidate:activeByIndex)if(candidate!=null)count++;if(current!=null)scannerMessage="All 3 indices scanned · "+count+" confirmed setup"+(count==1?"":"s")+" active · highest score is "+current.label+" "+current.side+" at "+current.strength+"/100.";else{StringBuilder details=new StringBuilder("All 3 indices scanned · no confirmed setup. ");for(SignalScanner.Result result:results){if(details.length()>90)break;details.append(result.symbol).append(": ").append(result.message).append(". ");}scannerMessage=details.toString();}}else{SignalScanner.Result result=results.get(0);scannerMessage=result.message+" · "+result.pattern;}if(!failures.isEmpty())scannerMessage+=" · unavailable: "+String.join("; ",failures);}if("Signals".equals(tab))renderKeepingScroll();else if(user)Toast.makeText(this,scannerMessage,Toast.LENGTH_LONG).show();});});}
     private void refreshCurrent(){SignalScanner.Candidate best=null;long now=System.currentTimeMillis();for(SignalScanner.Candidate candidate:activeByIndex)if(candidate!=null&&candidate.validUntil>now&&(best==null||candidate.strength*.70+candidate.optionScore*.30>best.strength*.70+best.optionScore*.30))best=candidate;current=best;}
-    private void applyResult(SignalScanner.Result r){researchByIndex[r.index]=r.research;chartByIndex.put(r.index,r.chartBars);if(r.insights!=null)insightsByIndex.put(r.index,r.insights);if(r.candidate!=null)TradeJournal.displayed(this,r.candidate);if(r.closedAt<=0)return;int index=r.index;watchByIndex[index]=r.watchCandidate;SignalScanner.Candidate old=activeByIndex[index];if(old!=null&&old.validUntil<=System.currentTimeMillis()){expireSetup(index,"Setup validity ended");old=null;}if(old!=null){if(r.closedAt<=lastScannedClosedBars[index]){refreshCurrent();return;}lastScannedClosedBars[index]=r.closedAt;if(r.candidate!=null){invalidBars[index]=0;if(old.id().equals(r.candidate.id())){r.candidate.validUntil=old.validUntil;r.candidate.createdAt=old.createdAt;r.candidate.entry=old.entry;r.candidate.stop=old.stop;r.candidate.target=old.target;activeByIndex[index]=r.candidate;}else{TradeJournal.ended(this,old.id(),"Signal changed · outcome unknown");notifyTrade("Setup changed after a new confirmed signal · "+old.label,old.side+" "+format(old.strike)+" is no longer the active setup.","setup-exit-"+old.id()+"-"+r.closedAt);activeByIndex[index]=r.candidate;lastAlertIds[index]=r.candidate.id();notifyTrade("New confirmed setup · "+r.candidate.label,r.candidate.side+" "+format(r.candidate.strike)+" · strength "+r.candidate.strength+"/100 · valid until "+when(r.candidate.validUntil),r.candidate.id());}}else if(++invalidBars[index]>=2)expireSetup(index,"Setup invalidated after two closed candles failed confirmation");}else if(r.candidate!=null){activeByIndex[index]=r.candidate;lastScannedClosedBars[index]=r.closedAt;invalidBars[index]=0;String id=r.candidate.id();if(!id.equals(lastAlertIds[index])){lastAlertIds[index]=id;notifyTrade("Confirmed setup · "+r.candidate.label,r.candidate.side+" "+format(r.candidate.strike)+" · strength "+r.candidate.strength+"/100 · valid until "+when(r.candidate.validUntil),id);}}refreshCurrent();}
-    private void scheduleRefresh(long delay){if(refreshLoop!=null)handler.removeCallbacks(refreshLoop);refreshLoop=()->{if(!foreground)return;refreshPrices();long now=System.currentTimeMillis();if((("Signals".equals(tab)&&selectedMarket==0)||current!=null)&&!scanBusy&&now-lastAutomaticScanAt>=60000){lastAutomaticScanAt=now;runScan(false);}handler.postDelayed(refreshLoop,1000);};handler.postDelayed(refreshLoop,delay);}
+    private void applyResult(SignalScanner.Result r){
+        if(r.closedAt>0&&r.pattern!=null&&voiceAssistant!=null&&VoiceAssistant.claimChartEvent(this,r.index,r.pattern))
+            voiceAssistant.speak(NativeApi.LABELS[r.index]+". New chart event. "+r.pattern);
+        researchByIndex[r.index]=r.research;if(!chartByIndex.containsKey(r.index))chartByIndex.put(r.index,r.chartBars);if(r.insights!=null)insightsByIndex.put(r.index,r.insights);if(r.candidate!=null)TradeJournal.displayed(this,r.candidate);if(r.closedAt<=0)return;int index=r.index;watchByIndex[index]=r.watchCandidate;SignalScanner.Candidate old=activeByIndex[index];if(old!=null&&old.validUntil<=System.currentTimeMillis()){expireSetup(index,"Setup validity ended");old=null;}if(old!=null){if(r.closedAt<=lastScannedClosedBars[index]){refreshCurrent();return;}lastScannedClosedBars[index]=r.closedAt;if(r.candidate!=null){invalidBars[index]=0;if(old.id().equals(r.candidate.id())){r.candidate.validUntil=old.validUntil;r.candidate.createdAt=old.createdAt;r.candidate.entry=old.entry;r.candidate.stop=old.stop;r.candidate.target=old.target;activeByIndex[index]=r.candidate;}else{TradeJournal.ended(this,old.id(),"Signal changed · outcome unknown");notifyTrade("Setup changed after a new confirmed signal · "+old.label,old.side+" "+format(old.strike)+" is no longer the active setup.","setup-exit-"+old.id()+"-"+r.closedAt);activeByIndex[index]=r.candidate;lastAlertIds[index]=r.candidate.id();notifyTrade("New confirmed setup · "+r.candidate.label,r.candidate.side+" "+format(r.candidate.strike)+" · strength "+r.candidate.strength+"/100 · valid until "+when(r.candidate.validUntil),r.candidate.id());}}else if(++invalidBars[index]>=2)expireSetup(index,"Setup invalidated after two closed candles failed confirmation");}else if(r.candidate!=null){activeByIndex[index]=r.candidate;lastScannedClosedBars[index]=r.closedAt;invalidBars[index]=0;String id=r.candidate.id();if(!id.equals(lastAlertIds[index])){lastAlertIds[index]=id;notifyTrade("Confirmed setup · "+r.candidate.label,r.candidate.side+" "+format(r.candidate.strike)+" · strength "+r.candidate.strength+"/100 · valid until "+when(r.candidate.validUntil),id);}}refreshCurrent();}
+    private void scheduleRefresh(long delay){if(refreshLoop!=null)handler.removeCallbacks(refreshLoop);refreshLoop=()->{if(!foreground)return;refreshPrices();long now=System.currentTimeMillis();if("Signals".equals(tab)&&selectedMarket==0)loadIndexCharts(false);if(VoiceAssistant.isEnabled(this)&&now-newsAttempt>=300000)loadNews(false);if((("Signals".equals(tab)&&selectedMarket==0)||current!=null)&&!scanBusy&&now-lastAutomaticScanAt>=60000){lastAutomaticScanAt=now;runScan(false);}handler.postDelayed(refreshLoop,1000);};handler.postDelayed(refreshLoop,delay);}
     private void scheduleClock(){if(clockLoop!=null)handler.removeCallbacks(clockLoop);clockLoop=()->{if(!foreground)return;if(api.hasUpstox()&&VoiceAssistant.isMarketSessionOpen()&&VoiceAssistant.claimMarketOpen(this)&&voiceAssistant!=null)voiceAssistant.speak("The Indian market session is open. Monitoring Nifty, Bank Nifty and Sensex for confirmed setups.");boolean expired=false;for(int i=0;i<activeByIndex.length;i++){SignalScanner.Candidate candidate=activeByIndex[i];if(candidate!=null&&candidate.validUntil<=System.currentTimeMillis()){expireSetup(i,"Setup validity ended");expired=true;}else if(validityTexts!=null&&validityTexts[i]!=null&&candidate!=null)validityTexts[i].setText("Validity remaining: "+remaining(candidate.validUntil));}if(expired&&"Signals".equals(tab))render();handler.postDelayed(clockLoop,1000);};handler.postDelayed(clockLoop,1000);}
     private void expireIfPastClose(){boolean expired=false;for(int i=0;i<activeByIndex.length;i++){SignalScanner.Candidate candidate=activeByIndex[i];if(candidate!=null&&candidate.validUntil<=System.currentTimeMillis()){expireSetup(i,"Setup validity ended");expired=true;}}if(expired&&"Signals".equals(tab))render();}
     private void expireSetup(int index,String reason){SignalScanner.Candidate old=activeByIndex[index];if(old==null)return;TradeJournal.ended(this,old.id(),reason+" · outcome unknown");activeByIndex[index]=null;invalidBars[index]=0;lastAlertIds[index]="";refreshCurrent();notifyTrade(reason+" · "+old.label,old.side+" "+format(old.strike)+" is no longer active. If you entered, review your exit plan. No order was placed.","setup-exit-"+old.id()+"-"+lastScannedClosedBars[index]);}

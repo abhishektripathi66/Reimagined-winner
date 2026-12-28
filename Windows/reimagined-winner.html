@@ -638,6 +638,7 @@ button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);
 @media(max-width:480px){.hero-art{width:28%;right:1%}.hero-art img{height:48%}.hero-copy{max-width:72%}}
 
 </style>
+<style>#page-port [hidden]{display:none!important} #assetForm label{display:flex;flex-direction:column;gap:4px;color:var(--t2);font-size:12px} #assetForm input,#assetForm select,#page-news select,#page-news input{padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t1)} #navChoices button{padding:6px;margin:2px;text-align:left}</style>
 </head>
 <body>
 
@@ -697,9 +698,23 @@ button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);
   <div class="tab" id="tab-scr" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('scr')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16 M6 16v-5 M12 16V7 M18 16V4"/></svg><span class="tab-label">Screener</span> <span class="tbadge" id="scr-badge">0</span></div>
   <div class="tab" id="tab-opt" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('opt')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l3-8 4 15 3-8h3"/></svg><span class="tab-label">Options Intel</span> <span class="tbadge red" id="opt-badge">NEW</span></div>
   <div class="tab" id="tab-ord" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('ord')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5"/></svg><span class="tab-label">Orders</span> <span class="tbadge amber" id="ord-badge">0</span></div>
+  <div class="tab" id="tab-news" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('news')">📰 News &amp; Events</div>
   <div class="tab" id="tab-cfg" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="goTab('cfg')"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16 M4 12h16 M4 18h16 M8 4v4 M16 10v4 M10 16v4"/></svg><span class="tab-label">Algo Config</span></div>
 </div>
 
+<div class="page" id="page-news">
+  <section style="padding:20px;width:100%;max-width:1100px;margin:auto;overflow:auto;align-self:stretch">
+    <h2>News &amp; Events</h2>
+    <p style="color:var(--t2)">Market headlines, individual stocks and economic events from Google News RSS.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select id="newsTopic" onchange="marketNewsOpen()"><option value="indices">Market indices</option><option value="stocks">Stocks</option><option value="events">Economic events</option></select>
+      <input id="newsSymbol" placeholder="Stock symbol, e.g. RELIANCE" maxlength="20" aria-label="Stock symbol">
+      <button onclick="marketNewsOpen(true)">Refresh headlines</button>
+      <button id="newsVoice" onclick="optToggleVoice();marketNewsVoiceLabel()">Voice assistant</button>
+    </div>
+    <p id="newsStatus" role="status"></p><div id="newsItems"></div>
+  </section>
+</div>
 <!-- ════════ DASHBOARD ════════ -->
 <div class="page dash-page on" id="page-dash">
   <section class="market-hero" aria-label="Market overview">
@@ -775,6 +790,13 @@ button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);
 
 <!-- ════════ PORTFOLIO ════════ -->
 <div class="page port-page" id="page-port">
+  <div id="portfolioAssetTabs" style="display:flex;gap:8px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--border)" aria-label="Portfolio asset classes">
+    <button class="bsel" data-asset="0" onclick="portfolioAssetSelect(0)">🇮🇳 Indian stocks</button>
+    <button class="bsel" data-asset="1" onclick="portfolioAssetSelect(1)">🇺🇸 US stocks</button>
+    <button class="bsel" data-asset="2" onclick="portfolioAssetSelect(2)">Mutual funds</button>
+    <button class="bsel" data-asset="3" onclick="portfolioAssetSelect(3)">Bonds</button>
+  </div>
+  <div id="indianPortfolio">
   <div class="port-topbar">
     <div class="pstat"><div class="pstat-lbl">Total Value</div><div class="pstat-val pos" id="pt-val">₹—</div></div>
     <div class="pstat"><div class="pstat-lbl">Invested</div><div class="pstat-val" id="pt-inv">₹—</div></div>
@@ -825,6 +847,23 @@ button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);
       </div>
     </div>
   </div>
+  </div>
+  <section id="otherPortfolio" hidden style="padding:16px;overflow:auto;flex:1">
+    <h2 id="assetTitle"></h2><p id="assetDescription" style="color:var(--t2)"></p>
+    <form id="assetForm" onsubmit="event.preventDefault();portfolioAssetSave()" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+      <label>Instrument name / symbol <input id="assetName" required maxlength="80"></label>
+      <label>Units / quantity <input id="assetQty" type="number" min="0.000001" step="any" required></label>
+      <label>Average cost <input id="assetCost" type="number" min="0" step="any" required></label>
+      <label>Last price / NAV <input id="assetPrice" type="number" min="0" step="any"></label>
+      <button type="button" id="navSearch" hidden onclick="portfolioNavSearch()">Find AMFI NAV</button>
+      <label>Currency <select id="assetCurrency"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select></label>
+      <button class="run-btn" type="submit" id="assetSave">Add holding</button>
+      <button type="button" id="assetCancel" hidden onclick="portfolioAssetCancel()">Cancel edit</button>
+    </form>
+    <p id="navStatus" role="status"></p><div id="navChoices" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+    <button type="button" id="navRefresh" hidden onclick="portfolioNavRefresh()">Refresh published NAVs</button>
+    <p id="assetSummary"></p><div id="assetRows"></div>
+  </section>
 </div>
 
 <!-- ════════ SCREENER ════════ -->
@@ -928,11 +967,21 @@ button.opt-run-btn,.imp-load{background:linear-gradient(110deg,#087e71,#236ac7);
       <div id="optBanner"></div>
       <details class="terminal-chart-panel" style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)" open>
         <summary style="cursor:pointer;font-weight:700">Index candle chart</summary>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <select id="indexChartChoice" aria-label="Index candle charts" onchange="marketChartsLoad(true)">
+            <option value="all">All indices</option><option value="NIFTY">NIFTY 50</option><option value="BANKNIFTY">BANK NIFTY</option><option value="SENSEX">SENSEX</option>
+          </select><button onclick="marketChartsLoad(true)">Refresh charts</button>
+        </div>
         <div id="optCandleChart" style="margin-top:8px;color:var(--t3);font-size:11px">Waiting for completed candles.</div>
       </details>
       <div style="padding:10px 12px 0;font-size:11px;font-weight:700;color:var(--t2)">🏆 BUY CE / BUY PE setups <span style="font-weight:400;color:var(--t3)">— confirmed ideas and a separate forming watchlist; only confirmed setups are alertable</span></div>
       <div class="opt-signal-grid" id="optSigGrid"><div class="opt-sig-card osc-wait" style="grid-column:1/-1"><div class="osc-action" style="color:var(--t2);font-size:13px">Open this tab to start the live scan.</div></div></div>
       <div id="optPendingPanel"></div>
+      <details style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px" open>
+        <summary style="font-weight:700;cursor:pointer">Setup review · not recommended</summary>
+        <p style="font-size:11px;color:var(--t2)">Live quoted candidates that fail one or more filters. These are for review only and never trigger trade alerts. Model estimates are not guaranteed win rates.</p>
+        <div id="optReviewRows">Waiting for live option-chain data.</div>
+      </details>
       <details id="marketInsights" style="margin:12px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--card)">
         <summary style="cursor:pointer;font-weight:700">Market intelligence</summary>
       <div id="marketInsightsContent" style="margin-top:8px;font-size:12px;line-height:1.6;color:var(--t2)">Waiting for market data.</div>
@@ -2598,7 +2647,7 @@ if(saved){const c=JSON.parse(saved);Object.assign(CFG,c);document.getElementById
 // ═══════════════════════════════════════════════════════════════
 // NAV + MISC
 // ═══════════════════════════════════════════════════════════════
-function goTab(t){document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));document.querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-current','false')});document.getElementById('page-'+t).classList.add('on');document.getElementById('tab-'+t).classList.add('on');document.getElementById('tab-'+t).setAttribute('aria-current','page');const heading=document.getElementById('terminalTitle');if(heading)heading.textContent=({dash:'Dashboard',port:'Portfolio',scr:'Stock Screener',opt:'Options Intel',ord:'Orders',cfg:'Algo Configuration'})[t]||'Market terminal';if(t==='ord'){renderOrders();renderPositions()}if(t==='opt'){optOnEnter()}else{optOnLeave()}}
+function goTab(t){document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));document.querySelectorAll('.tab').forEach(x=>{x.classList.remove('on');x.setAttribute('aria-current','false')});document.getElementById('page-'+t).classList.add('on');document.getElementById('tab-'+t).classList.add('on');document.getElementById('tab-'+t).setAttribute('aria-current','page');const heading=document.getElementById('terminalTitle');if(heading)heading.textContent=({dash:'Dashboard',port:'Portfolio',scr:'Stock Screener',opt:'Options Intel',ord:'Orders',cfg:'Algo Configuration',news:'News & Events'})[t]||'Market terminal';if(t==='ord'){renderOrders();renderPositions()}if(t==='opt'){optOnEnter()}else{optOnLeave()}if(t==='news')marketNewsOpen();}
 
 function exportCSV(){
   const data=allSigs.length?allSigs:portfolioAnalysis.map(h=>({Symbol:h.sym,Phase:h.phase,Trend:h.trend,Rec:h.rec,LTP:h.ltp,AvgCost:h.avgCost,StatementBuyValue:h.statementBuyValue,StatementClosePrice:h.statementClosePrice,StatementCloseValue:h.statementCloseValue,StatementUnrealizedPL:h.statementUnrealizedPL,PnL:h.pl?.toFixed(2),Tax:h.taxAmt?.toFixed(2),TaxType:h.isLTCG?'LTCG':'STCG'}));
@@ -2861,7 +2910,7 @@ function upPbLtp(bytes){let ltp=0,cp=0,ltt=0;for(const f of upPbFields(bytes)){i
 function upPbFeedResponse(buffer){const bytes=new Uint8Array(buffer),ticks=[];for(const f of upPbFields(bytes)){if(f.no!==2||f.wire!==2)continue;let key='',feed=null;for(const e of upPbFields(f.value)){if(e.no===1&&e.wire===2)key=new TextDecoder().decode(e.value);if(e.no===2&&e.wire===2)feed=e.value;}if(!key||!feed)continue;let quote=null;for(const x of upPbFields(feed)){if(x.no===1&&x.wire===2)quote=upPbLtp(x.value);if(x.no===2&&x.wire===2){for(const ff of upPbFields(x.value)){if(ff.no===2&&ff.wire===2){for(const ix of upPbFields(ff.value)){if(ix.no===1&&ix.wire===2)quote=upPbLtp(ix.value);}}}}}if(quote&&quote.ltp>0)ticks.push({key,...quote});}return ticks;}
 function upstoxRenderTick(tick){
   const sym=Object.keys(UPSTOX_INDEX).find(k=>UPSTOX_INDEX[k]===tick.key)||Object.keys(UPSTOX_STOCKS).find(k=>UPSTOX_STOCKS[k]===tick.key);if(!sym)return;
-  tick.at=Date.now();_upstoxLast[sym]=tick;
+  tick.at=Date.now();_upstoxLast[sym]=tick;if(typeof marketChartTick==='function')marketChartTick(sym,tick);
   const quoteIds={NIFTY:['hN','hNc'],BANKNIFTY:['hB','hBc'],SENSEX:['hS','hSc']};
   if(quoteIds[sym]){const [id,changeId]=quoteIds[sym];terminalSpark(id,tick.ltp);
     if(sym==='BANKNIFTY'){const e=oEl(id),c=oEl(changeId),pct=tick.cp>0?(tick.ltp/tick.cp-1)*100:null;
@@ -3192,26 +3241,30 @@ function oFreeCands(sym){
 }
 
 // ── Rank only live, liquid Dhan contracts that agree with Wyckoff, SMC and volume ──
-function oCands(sym){
+function oCands(sym,review=false){
   const s=_optSnap[sym],chain=_optChain[sym],I=OPT_INSTR[sym],c=oCfg(sym);if(!s||!chain||!c.expiry)return[];
   const T=oDays(chain.expiry);if(!(T>.02))return[];
   const pf=OPT_PROF[oEl('optProfile').value]||OPT_PROF.scalp,hs=oEl('optHold').value,minAlign=+oEl('optTilt').value||.3;
   let h=hs==='close'?Math.max(.25,(930-oIst().min)/60):(+hs||2);h=Math.max(.25,Math.min(h,T*6.25));
   const r=.065,nl=Math.max(1,parseInt(oEl('optNumLots').value)||1),qty=c.lot*nl,mo=+chain.expiry.slice(5,7),out=[];
-  Object.entries(chain.oc).forEach(([strike,row])=>{
+  Object.entries(chain.oc).filter(([strike])=>!review||Math.abs(Number(strike)-s.spot)/s.spot<.025)
+    .sort((a,b)=>review?Math.abs(Number(a[0])-s.spot)-Math.abs(Number(b[0])-s.spot):0)
+    .slice(0,review?4:Infinity).forEach(([strike,row])=>{
     const K=Number(strike);if(!(K>0))return;
     for(const ty of['CE','PE']){
       const q=row[ty.toLowerCase()];if(!q)continue;
       const last=Number(q.last_price)||0,bid=Number(q.top_bid_price)||0,ask=Number(q.top_ask_price)||0,mid=(bid+ask)/2;
       if(!(last>0&&bid>0&&ask>=bid&&mid>0))continue;
       const spread=(ask-bid)/mid,volume=Number(q.volume)||0,oi=Number(q.oi)||0;
-      if(spread>.08||volume<100||oi<1000)continue;
+      const reasons=[];
+      if(spread>.08)reasons.push('Spread above 8%');if(volume<100)reasons.push('Volume below 100');if(oi<1000)reasons.push('OI below 1,000');
+      if(!review&&reasons.length)continue;
       const rawIv=Number(q.implied_volatility)||0,v=rawIv>1?rawIv/100:rawIv;if(!(v>.03&&v<1))continue;
       const g0=q.greeks||{},g=bsGreeks(s.spot,K,T/365,r,v,ty),delta=Number.isFinite(Number(g0.delta))?Number(g0.delta):g.delta,theta=Number.isFinite(Number(g0.theta))?Number(g0.theta):g.theta;
-      if(Math.abs(delta)<.25||Math.abs(delta)>.7)continue;
-      const dir=ty==='CE'?1:-1,alignment=dir*s.bias;if(alignment<minAlign)continue;
-      if(s.majorWeight?.available&&s.majorWeight.coverage>=.6&&Math.abs(s.majorWeight.score)>=.42&&dir*s.majorWeight.score<-.15)continue;
-      if(s.turtleSoup?.direction&&dir*s.turtleSoup.direction<0)continue;
+      if(Math.abs(delta)<.25||Math.abs(delta)>.7){if(!review)continue;reasons.push("Delta outside 0.25–0.70");}
+      const dir=ty==='CE'?1:-1,alignment=dir*s.bias;if(alignment<minAlign){if(!review)continue;reasons.push("Index alignment below threshold");}
+      if(s.majorWeight?.available&&s.majorWeight.coverage>=.6&&Math.abs(s.majorWeight.score)>=.42&&dir*s.majorWeight.score<-.15){if(!review)continue;reasons.push("Major weights oppose direction");}
+      if(s.turtleSoup?.direction&&dir*s.turtleSoup.direction<0){if(!review)continue;reasons.push("Turtle Soup opposes direction");}
        const e=ask,sl=Math.max(.05,Math.round(e*(1-pf.sl)*20)/20),t1=Math.max(.05,Math.round(e*(1+pf.t1)*20)/20),t2=Math.max(.05,Math.round(e*(1+pf.t2)*20)/20);
       const sm=oSim({S:s.spot,K,ty,T,v,h,r,z:s.bias*2.2,e,sl,t1}),ev=sm.ev-(spread*e+40/qty),evp=ev/e;
       const prev=Number(q.previous_close_price)||0,prevOi=Number(q.previous_oi)||0,priceMove=prev>0?(last-prev)/prev:0,oiMove=prevOi>0?(oi-prevOi)/prevOi:0;
@@ -3219,21 +3272,24 @@ function oCands(sym){
       const majorAlignment=s.majorWeight?.available?oCl((1+dir*s.majorWeight.score)/2,0,1):.5,ts=dir*(s.turtleSoup?.direction||0)===1?1:dir*(s.turtleSoup?.direction||0)===-1?0:.5;
       const oiScore=oCl(Math.log1p(oi)/Math.log1p(100000),0,1),volumeScore=oCl(Math.log1p(volume)/Math.log1p(50000),0,1),deltaScore=oCl(1-Math.abs(Math.abs(delta)-.45)/.40,0,1),thetaScore=oCl(1-Math.abs(theta)/Math.max(.01,ask*.10),0,1);
        const quality=Math.round(100*oCl(.24*oCl(alignment,0,1)+.10*majorAlignment+.16*Math.max(0,dir*s.wyckoff)+.13*Math.max(0,dir*s.smc)+.08*(s.vmaDir===dir?1:s.vmaRatio<1.15?.35:.6)+.04*(flow>0?1:flow<0?0:.5)+.04*oCl(1-spread/.08,0,1)+.06*ts+.06*oiScore+.04*volumeScore+.03*deltaScore+.02*thetaScore,0,1));
-      if(quality<62||sm.p1<OPT_PROB_MIN||sm.p1>OPT_PROB_MAX||evp<=0)continue;
+      if(quality<62)reasons.push('Quality below 62/100');
+      if(sm.p1<OPT_PROB_MIN||sm.p1>OPT_PROB_MAX)reasons.push('Model estimate outside 60–90%');
+      if(evp<=0)reasons.push('Non-positive model EV');
+      if(!review&&reasons.length)continue;
       const research=researchScore(s.research,ty,K);
-      if(research?.score!=null&&research.score<45)continue;
+      if(research?.score!=null&&research.score<45){if(!review)continue;reasons.push("Research score below 45");}
       const leg=s.research?.legs?.find(x=>x.k===K&&x.type===ty);
       const anomalies=leg?MarketResearch.anomalies(leg,MarketResearch.greeks(s.spot,K,Math.max(.02,T)/365,leg.iv,ty),c.lot):[];
-      if(s.research?.assessment?.veto===(dir>0?'up':'down'))continue;
+      if(s.research?.assessment?.veto===(dir>0?'up':'down')){if(!review)continue;reasons.push('Research direction veto');}
       const id=sym+'-'+ty+'-'+K;
-      out.push({id,sym,ty,K,label:I.label+' '+chain.expiry.slice(8)+' '+OMON[mo-1]+' '+K+(ty==='CE'?' CALL':' PUT'),expiry:chain.expiry,spot:s.spot,e,sl,t1,t2,pf,p1:sm.p1,p2:sm.p2,pn:sm.pn,evp,quality,delta,theta,v,T,h,lot:c.lot,nl,qty,cap:e*qty,loss:(e-sl)*qty,gain:(t1-e)*qty,z:s.z,bias:s.bias,wyckoff:s.wyckoffTag,smc:s.smcTag,vma:s.vmaTag,vmaRatio:s.vmaRatio,volumeSource:s.volumeSource,turtleSoup:s.turtleSoup,majorWeight:s.majorWeight,spread,volume,oi,flow,research,anomalies,securityId:q.security_id});
+      out.push({reviewReasons:reasons,id,sym,ty,K,label:I.label+' '+chain.expiry.slice(8)+' '+OMON[mo-1]+' '+K+(ty==='CE'?' CALL':' PUT'),expiry:chain.expiry,spot:s.spot,e,sl,t1,t2,pf,p1:sm.p1,p2:sm.p2,pn:sm.pn,evp,quality,delta,theta,v,T,h,lot:c.lot,nl,qty,cap:e*qty,loss:(e-sl)*qty,gain:(t1-e)*qty,z:s.z,bias:s.bias,wyckoff:s.wyckoffTag,smc:s.smcTag,vma:s.vmaTag,vmaRatio:s.vmaRatio,volumeSource:s.volumeSource,turtleSoup:s.turtleSoup,majorWeight:s.majorWeight,spread,volume,oi,flow,research,anomalies,securityId:q.security_id});
     }
   });
   return out;
 }
 function oPick(a){const out=[],n={};a.sort((x,y)=>y.quality-x.quality||y.p1-x.p1||y.evp-x.evp);for(const c of a){const k=c.sym+c.ty;if((n[k]||0)>=3)continue;n[k]=(n[k]||0)+1;out.push(c);if(out.length>=6)break;}return out;}
 function optVoiceButton(){const b=oEl('optVoiceBtn');if(!b)return;b.textContent=_optVoiceEnabled?'🔊 Voice assistant on':'🔊 Enable voice assistant';b.title=_optVoiceEnabled?'Speak market-session, setup and exit updates':'Enable spoken market and setup updates';}
-function optSpeak(text){if(!_optVoiceEnabled||!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;try{const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='en-IN';utterance.rate=1;utterance.pitch=1;speechSynthesis.speak(utterance);return true;}catch(e){return false;}}
+function optSpeak(text){if(!_optVoiceEnabled||!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')return false;try{const utterance=new SpeechSynthesisUtterance(String(text||''));utterance.lang='en-IN';utterance.rate=1.02;utterance.pitch=0.82;utterance.volume=1;speechSynthesis.speak(utterance);return true;}catch(e){return false;}}
 function optVoiceMarketTick(){if(!_optVoiceEnabled||!oOpen())return;const d=oIst(),key=d.y+'-'+o2(d.m+1)+'-'+o2(d.d);try{if(localStorage.getItem(OPT_VOICE_MARKET_DAY_KEY)===key)return;localStorage.setItem(OPT_VOICE_MARKET_DAY_KEY,key);}catch(e){}optSpeak('The Indian market session is open. Reimagined Winner is checking Nifty, Bank Nifty and Sensex for confirmed setups.');}
 function optToggleVoice(){if(!_optVoiceEnabled&&(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined')){toast('This browser does not provide speech output.');return;}_optVoiceEnabled=!_optVoiceEnabled;try{localStorage.setItem(OPT_VOICE_ON_KEY,_optVoiceEnabled?'1':'0');}catch(e){}optVoiceButton();if(_optVoiceEnabled){optSpeak('Voice assistant is on. I will announce market-session and confirmed setup updates.');optVoiceMarketTick();if(_optTop.length)optSendTradeNotification(optScopeLabel(),_optTop,'current');else if(_optActive)optCycle().then(optSched);toast('Voice assistant enabled');}else toast('Voice assistant turned off');}
 function optNotifyButton(){const b=oEl('optNotifyBtn'),s=oEl('optNotifyStatus');if(!b)return;const permission=typeof Notification==='undefined'?'unsupported':Notification.permission;
@@ -3378,8 +3434,8 @@ async function optCycle(){if(_optBusy)return;_optBusy=true;oEl('optLiveDot').sty
   }catch(e){const sym=oEl('optSym').value;_optErr[sym]=e.message||'Live scan unavailable';oCompute();optRender();}
   finally{_optBusy=false;oEl('optLiveDot').style.opacity='1';}}
 function optSched(){clearTimeout(_optTimer);_optTimer=null;if(!_optActive||!oEl('optLiveOn').checked)return;const wide=optUniverseMode()!=='selected',interval=Math.max(wide?60:15,+oEl('optRefresh').value||15);_optTimer=setTimeout(async()=>{await optCycle();optSched();},oOpen()?interval*1000:300000);}
-function optOnEnter(){_optActive=true;if(!optOnEnter.d){optOnEnter.d=1;optSyncFields();}optCycle().then(optSched);}
-function optOnLeave(){if((_optNotifyEnabled||_optVoiceEnabled||journalRead().some(r=>r.status==='Monitoring'))&&oEl('optLiveOn').checked){_optActive=true;optSched();return;}_optActive=false;clearTimeout(_optTimer);}
+function optOnEnter(){if(_backendConfig?.brokers?.upstox?.marketData){_upstoxStreamEnabled=true;if(!_upstoxWs)upstoxStartStream();}if(typeof marketChartsStart==='function')marketChartsStart();_optActive=true;if(!optOnEnter.d){optOnEnter.d=1;optSyncFields();}optCycle().then(optSched);}
+function optOnLeave(){if(typeof marketChartsStop==='function')marketChartsStop();if((_optNotifyEnabled||_optVoiceEnabled||journalRead().some(r=>r.status==='Monitoring'))&&oEl('optLiveOn').checked){_optActive=true;optSched();return;}_optActive=false;clearTimeout(_optTimer);}
 function optToggleLive(){if(oEl('optLiveOn').checked){if(_backendConfig?.brokers?.upstox?.marketData){_upstoxAccessToken='env-managed';_upstoxStreamEnabled=true;upstoxStartStream();}}else upstoxStopStream();optSched();optRender();}
 function optRecompute(){oCompute();optRender();}
 function optSyncFields(){const s=oEl('optSym').value,c=oCfg(s);oEl('optLotSize').value=c.lot;oEl('optExpiry').value=c.expiry;}
@@ -3491,6 +3547,7 @@ function readMarketInsights(){
   const u=new SpeechSynthesisUtterance(window._marketInsightNarrative||'Market intelligence is unavailable.');u.lang='en-IN';speechSynthesis.speak(u);
 }
 function optRenderCandles(sym,snap){
+  if(typeof marketChartsRender==='function'){marketChartsRender();return;}
   const el=oEl('optCandleChart');if(!el)return;const bars=snap?.chartBars||[];
   if(!bars.length){el.textContent='Waiting for completed candles.';return;}
   const lo=Math.min(...bars.map(b=>b.l)),hi=Math.max(...bars.map(b=>b.h)),range=Math.max(.01,hi-lo),y=v=>8+124*(hi-v)/range,step=480/bars.length;
@@ -3509,7 +3566,7 @@ function optRender(){
   if(_optPendingCount&&oOpen())bn('warn',_optPendingCount+' candidate setup'+(_optPendingCount===1?' is':'s are')+' waiting for a second consecutive closed 1-minute candle. Pending setups are not actionable.');
   if(_optTop.length===0&&_optPendingCount===0&&oOpen()&&!(scope==='selected'&&_optErr[sym]))bn('info',scope==='selected'?'No BUY CE/BUY PE setup currently passes the model range and signal filters. The chart, option-chain and model gates are listed in the scanner status.':'No instrument currently has a qualifying BUY CE/BUY PE setup; candidates must pass intraday confirmation, structure and option-quality checks.');
   const weightSpec=INDEX_WEIGHT_COMPONENTS[sym];if(weightSpec){const ageDays=Math.max(0,(Date.now()-Date.parse(weightSpec.asOf+'T00:00:00Z'))/86400000);if(ageDays>45)bn('warn','Major-constituent weights are a '+Math.round(ageDays)+'-day snapshot (as of '+weightSpec.asOf+'); the overlay fades older weights.');}
-  oEl('optBanner').innerHTML=b;optRenderCandles(sym,s);optRenderInsights(sym,s);
+  oEl('optBanner').innerHTML=b;optRenderCandles(sym,s);optRenderInsights(sym,s);if(typeof marketReviewRender==='function')marketReviewRender();
   const liveTick=_upstoxLast[sym],readyCount=symbols.filter(x=>_optSnap[x]).length;oEl('optFeedStat').textContent=scope==='selected'?sym+' · '+(liveTick?'Upstox live tick '+oAge((Date.now()-liveTick.at)/1000)+' ago · ':'')+(age!=null?oAge(age):'—')+' candle age · '+(_optModeBySym[sym]==='free'?'Yahoo free model (theoretical premium)':_optModeBySym[sym]==='upstox'?'Upstox live option chain':_optModeBySym[sym]==='dhan'?'Dhan live option chain':'No market-data source')+(_optChain[sym]?.expiry?' · '+_optChain[sym].expiry:''):optScopeLabel()+' · '+symbols.length+' instruments · '+readyCount+' usable snapshots · '+failures.length+' unavailable · 60 s minimum scan';
   oEl('optLiveLbl').textContent=oEl('optLiveOn').checked?'LIVE':'PAUSED';
   const P=x=>Math.round(x*100),f=x=>x.toFixed(2);
@@ -3517,6 +3574,7 @@ function optRender(){
     return'<div class="opt-sig-card osc-buy '+(c.ty==='CE'?'osc-ce':'osc-pe')+(c.id===_optSel?' osc-sel':'')+'" onclick="optSelect(\''+c.id+'\')">'
     +'<div style="display:flex;justify-content:space-between;gap:8px"><div><div class="osc-title" style="color:'+actionColor+'">#'+(i+1)+' · BUY '+c.ty+(c.isNew?' <span class="osc-new">NEW</span>':'')+(c.confirmationStatus==='rechecking'?' <span class="osc-watch">⚠ RECHECKING · 1/2</span>':c.confirmationStatus==='awaiting-close'?' <span class="osc-watch">WAITING FOR CLOSE</span>':' <span class="osc-confirmed">✓ CONFIRMED · 2 CLOSES</span>')+'</div><div class="osc-action" style="color:'+actionColor+';font-size:13px">'+c.label+'</div></div>'
     +'<div style="text-align:right"><div class="pct-big" style="color:'+actionColor+'">'+P(c.p1)+'%</div><div style="font-size:9px;color:var(--t3)">hit T1 before SL</div></div></div>'
+    +'<div style="font-size:11px;font-weight:700;color:'+(c.confirmationStatus==='confirmed'&&c.p1>=.8?'var(--green)':'var(--amber)')+'">'+marketScoreLabel(c.p1,c.confirmationStatus==='confirmed')+'</div>'
     +'<div class="pbar"><i style="width:'+P(c.p1)+'%;background:var(--green)"></i><i style="width:'+P(c.pn)+'%;background:#64748b"></i><i style="width:'+P(c.p2)+'%;background:var(--red)"></i></div>'
     +'<div class="osc-levels"><div class="osc-lev"><div class="osc-lev-lbl">'+(c.modelOnly?'Model premium':'Entry')+'</div><div class="osc-lev-val">₹'+f(c.e)+'</div></div><div class="osc-lev"><div class="osc-lev-lbl">SL −'+P(c.pf.sl)+'%</div><div class="osc-lev-val neg">₹'+f(c.sl)+'</div></div><div class="osc-lev"><div class="osc-lev-lbl">T1 +'+P(c.pf.t1)+'%</div><div class="osc-lev-val pos">₹'+f(c.t1)+'</div></div></div>'
       +'<div style="font-size:10px;color:var(--t3);margin-top:6px">Setup quality <b style="color:'+pc+'">'+c.quality+'/100</b> · '+c.nl+' lot × '+c.lot+' = '+c.qty+' qty · model EV '+(c.evp>=0?'+':'')+(c.evp*100).toFixed(1)+'% · T2 ₹'+f(c.t2)+'</div>'
@@ -3670,7 +3728,7 @@ async function loadBackendConfig(){
     GOOGLE_CLIENT_ID=_backendConfig.google?.clientId||'';
     _aiProvider=['claude','gemini','openai'].includes(_backendConfig.aiProvider)?_backendConfig.aiProvider:'claude';
     ['claude','gemini','openai'].forEach(p=>{const id=p==='openai'?'chatgpt':p,b=document.getElementById('prov-'+id);if(b)b.className='ai-prov-btn'+(p===_aiProvider?' active '+(p==='openai'?'chatgpt':p):'');});
-    if(_backendConfig.brokers?.upstox?.marketData){_upstoxAccessToken='env-managed';_upstoxStreamEnabled=true;}
+    if(_backendConfig.brokers?.upstox?.marketData){_upstoxAccessToken='env-managed';_upstoxStreamEnabled=true;if(document.getElementById('page-opt')?.classList.contains('on'))upstoxStartStream();}
     renderBackendConfig();
     const root=location.origin+'/dhan';const px=document.getElementById('d-px');if(px)px.value=root;
     if(_backendConfig.defaultBroker&&_backendConfig.brokers?.[_backendConfig.defaultBroker]?.configured)setTimeout(()=>connBroker(_backendConfig.defaultBroker),250);
@@ -3980,5 +4038,6 @@ setInterval(optVoiceMarketTick,15000);
 setInterval(optValidityTick,1000);setInterval(journalObserve,15000);setInterval(journalPoll,60000);journalRender();
 if((_optNotifyEnabled||_optVoiceEnabled||journalRead().some(r=>r.status==='Monitoring'&&r.validUntil>Date.now()))&&oEl('optLiveOn').checked){_optActive=true;setTimeout(()=>optCycle().then(optSched),1200);}
 </script>
+<script src="market-views.js"></script>
 </body>
 </html>

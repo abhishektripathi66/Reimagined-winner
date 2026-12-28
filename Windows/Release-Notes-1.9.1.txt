@@ -1,0 +1,5 @@
+Reimagined Winner 1.9.1
+Chart refresh fix for Windows and Android
+Windows Options Intel refreshes selected index charts every 15 seconds while open. Connected Upstox ticks update the forming candle. Yahoo candle polling is the desktop fallback.
+Android Signals refreshes all three charts every 15 seconds while open. Upstox index quotes are sampled about every 10 seconds to update the forming candle.
+Charts update in place and show the last check, last candle time and feed errors. Sampled forming candles are estimates. Market-closed charts remain at the last available candle. Android requires an Upstox market-data token.
